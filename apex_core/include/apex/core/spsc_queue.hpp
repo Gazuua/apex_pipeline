@@ -19,6 +19,8 @@
 #include <span>
 #include <stdexcept>
 #include <type_traits>
+#include <utility>
+#include <vector>
 
 namespace apex::core
 {
@@ -31,6 +33,7 @@ namespace apex::core
 /// - Fixed capacity set at construction time (power-of-2).
 /// - Cache-line aligned to prevent false sharing.
 /// - Awaitable enqueue() for backpressure (큐 full → coroutine suspend).
+///   프로듀서 스레드의 여러 코루틴이 같은 큐에서 동시에 대기할 수 있다.
 ///
 /// Template parameter T must be trivially copyable.
 ///
@@ -60,7 +63,8 @@ class alignas(64) SpscQueue
     /// Non-blocking enqueue. Returns false if queue is full.
     bool try_enqueue(const T& item) noexcept;
 
-    /// Awaitable enqueue. Suspends if queue is full, resumes when space available.
+    /// Awaitable enqueue. Suspends while the queue is full and retries after every wake.
+    /// Must run on producer_io's thread. Waiters are woken in arrival order.
     /// Takes item by value so that it survives in the coroutine frame across suspend points.
     boost::asio::awaitable<void> enqueue(T item);
 
@@ -72,10 +76,11 @@ class alignas(64) SpscQueue
     /// Batch drain into caller-provided buffer. Returns count drained.
     size_t drain(std::span<T> batch) noexcept;
 
-    /// Call after drain — resumes waiting producer if any.
+    /// Call after try_dequeue()/drain() freed space — wakes waiting enqueue() calls.
     void notify_producer_if_waiting() noexcept;
 
-    /// Shutdown — cancels waiting producer with operation_aborted.
+    /// Shutdown — fails every waiting enqueue() with operation_aborted.
+    /// Call on the producer thread or after it stopped (waiters are producer-owned).
     void cancel_waiting_producer() noexcept;
 
     /// Thread-safe approximate count.
@@ -93,8 +98,15 @@ class alignas(64) SpscQueue
         T data;
     };
 
+    using WaitHandler = std::move_only_function<void(boost::system::error_code)>;
+
+    void register_waiter(WaitHandler handler); // producer thread
+    void post_wake();                          // any thread
+    void wake_waiters();                       // producer thread
+
     // Producer-only — 클래스 alignas(64)에 의해 캐시라인 선두 정렬.
     alignas(64) size_t head_{0};
+    std::vector<WaitHandler> waiters_; // suspended enqueue() calls, in arrival order
 
     // Consumer-only
     alignas(64) size_t tail_{0};
@@ -108,10 +120,10 @@ class alignas(64) SpscQueue
     size_t mask_;
     std::unique_ptr<Slot[]> slots_;
 
-    // Await backpressure — separate cache line for cross-thread atomic
+    // Await backpressure
     boost::asio::io_context& producer_io_;
+    // waiters_ may be non-empty and no wake is scheduled yet. Separate cache line (cross-thread).
     alignas(64) std::atomic<bool> producer_waiting_{false};
-    std::move_only_function<void(boost::system::error_code)> pending_handler_;
 };
 
 // --- Implementation ---
@@ -153,34 +165,49 @@ template <typename T>
     requires std::is_trivially_copyable_v<T>
 boost::asio::awaitable<void> SpscQueue<T>::enqueue(T item)
 {
-    if (try_enqueue(item))
-        co_return;
+    // A wake means space was freed, not that it is still free: another waiter or try_enqueue()
+    // (post_to) on this producer thread can take the slot first. Retry until the item fits.
+    while (!try_enqueue(item))
+    {
+        co_await boost::asio::async_initiate<decltype(boost::asio::use_awaitable), void(boost::system::error_code)>(
+            [this](auto handler) { register_waiter(WaitHandler{std::move(handler)}); }, boost::asio::use_awaitable);
+    }
+}
 
-    // Queue full → suspend via async_initiate
-    co_await boost::asio::async_initiate<decltype(boost::asio::use_awaitable), void(boost::system::error_code)>(
-        [this, &item](auto handler) {
-            // Re-check: consumer may have drained between our full check and now
-            auto consumed = consumed_.load(std::memory_order_acquire);
-            if (head_ - consumed < capacity_)
-            {
-                // Space available — don't suspend
-                auto ex = boost::asio::get_associated_executor(handler, producer_io_.get_executor());
-                boost::asio::post(ex, [h = std::move(handler)]() mutable { h(boost::system::error_code{}); });
-                return;
-            }
+template <typename T>
+    requires std::is_trivially_copyable_v<T>
+void SpscQueue<T>::register_waiter(WaitHandler handler)
+{
+    waiters_.push_back(std::move(handler));
 
-            // Still full — store handler FIRST, then set waiting flag (release).
-            // Release fence ensures handler write is visible to consumer before
-            // the consumer reads producer_waiting_ (acquire).
-            pending_handler_ = std::move(handler);
-            producer_waiting_.store(true, std::memory_order_release);
-        },
-        boost::asio::use_awaitable);
+    // Dekker handshake with notify_producer_if_waiting(): raise the flag, then re-check for space.
+    // The flag store/load and both consumed_ accesses are seq_cst, so either this re-check sees the
+    // consumer's consumed_ store or the consumer sees the flag. Checking before raising the flag
+    // let a drain + notify slip in between, and nobody woke the producer.
+    producer_waiting_.store(true, std::memory_order_seq_cst);
+    if (head_ - consumed_.load(std::memory_order_seq_cst) < capacity_)
+    {
+        // Space appeared meanwhile — wake ourselves unless the consumer already claimed the wake.
+        if (producer_waiting_.exchange(false, std::memory_order_acq_rel))
+            post_wake();
+    }
+}
 
-    // Resumed — enqueue must succeed now
-    bool ok = try_enqueue(item);
-    assert(ok && "SpscQueue::enqueue: try_enqueue after resume must succeed");
-    (void)ok;
+template <typename T>
+    requires std::is_trivially_copyable_v<T>
+void SpscQueue<T>::post_wake()
+{
+    boost::asio::post(producer_io_, [this] { wake_waiters(); });
+}
+
+template <typename T>
+    requires std::is_trivially_copyable_v<T>
+void SpscQueue<T>::wake_waiters()
+{
+    // Each resumed enqueue() retries; one that still finds the queue full registers again.
+    auto waiters = std::exchange(waiters_, {});
+    for (auto& handler : waiters)
+        handler(boost::system::error_code{});
 }
 
 template <typename T>
@@ -222,30 +249,25 @@ template <typename T>
     requires std::is_trivially_copyable_v<T>
 void SpscQueue<T>::notify_producer_if_waiting() noexcept
 {
-    if (!producer_waiting_.load(std::memory_order_acquire))
+    // Dekker handshake with register_waiter(): re-publish consumed_ with seq_cst so this store and
+    // the flag load below are totally ordered with the producer's flag store and re-check. A release
+    // store followed by a load may be reordered (store buffer), letting both sides miss each other.
+    consumed_.store(tail_, std::memory_order_seq_cst);
+    if (!producer_waiting_.load(std::memory_order_seq_cst))
         return;
 
-    producer_waiting_.store(false, std::memory_order_relaxed);
-
-    if (pending_handler_)
-    {
-        auto handler = std::move(pending_handler_);
-        boost::asio::post(producer_io_, [h = std::move(handler)]() mutable { h(boost::system::error_code{}); });
-    }
+    // The producer may reclaim the wake in its re-check; the exchange lets exactly one side post it.
+    if (producer_waiting_.exchange(false, std::memory_order_acq_rel))
+        post_wake();
 }
 
 template <typename T>
     requires std::is_trivially_copyable_v<T>
 void SpscQueue<T>::cancel_waiting_producer() noexcept
 {
-    if (!producer_waiting_.load(std::memory_order_acquire))
-        return;
-
     producer_waiting_.store(false, std::memory_order_relaxed);
-
-    if (pending_handler_)
+    for (auto& handler : std::exchange(waiters_, {}))
     {
-        auto handler = std::move(pending_handler_);
         boost::asio::post(producer_io_,
                           [h = std::move(handler)]() mutable { h(boost::asio::error::operation_aborted); });
     }

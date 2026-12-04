@@ -178,9 +178,11 @@ class CoreEngine
 
   private:
     void run_core(uint32_t core_id);
-    void drain_inbox(uint32_t core_id);
+    size_t drain_inbox(uint32_t core_id); // returns messages drained
     void start_tick_timer(uint32_t core_id);
     void schedule_drain(uint32_t target_core);
+    void post_drain(uint32_t target_core);
+    void run_drain(uint32_t target_core);
     void dispatch_message(uint32_t core_id, const CoreMessage& msg);
 
     ScopedLogger logger_{"CoreEngine", ScopedLogger::NO_CORE};
@@ -192,7 +194,7 @@ class CoreEngine
     CoreInitCallback core_init_callback_;
     std::atomic<bool> running_{false};
     std::atomic<uint32_t> outstanding_infra_coros_{0};
-    std::unique_ptr<std::atomic<bool>[]> drain_pending_;
+    std::unique_ptr<std::atomic<uint32_t>[]> drain_requests_; // per core, see schedule_drain()
     std::unique_ptr<SpscMesh> mesh_;
     CrossCoreDispatcher cross_core_dispatcher_;
     static thread_local uint32_t tls_core_id_;
