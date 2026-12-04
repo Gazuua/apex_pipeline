@@ -1,5 +1,5 @@
 {
-  "next_id": 273,
+  "next_id": 276,
   "items": [
     {
       "id": 261,
@@ -105,6 +105,33 @@
       "status": "OPEN",
       "created_at": "2026-12-04 21:22:22",
       "updated_at": "2026-12-05 03:08:23"
+    },
+    {
+      "id": 274,
+      "title": "Helm 인프라를 Bitnami에서 공식 이미지로 이전",
+      "severity": "MAJOR",
+      "timeframe": "IN_VIEW",
+      "scope": "INFRA",
+      "type": "DESIGN_DEBT",
+      "description": "Bitnami가 버전 태그 이미지를 Docker Hub(2025)와 ECR Public(2026)에서 차례로 지워 helm-validation이 두 번 깨졌다(BACKLOG-216, 273). 지금은 docker.io/bitnamilegacy로 우회했지만 legacy는 갱신이 없고 언제 사라질지 모른다. compose(smoke·e2e)는 이미 공식 이미지(apache/kafka, redis, postgres)를 쓰므로 Helm 인프라도 Bitnami chart 대신 공식 이미지 기반으로 옮긴다(redis 4개 alias, postgresql, kafka KRaft 1노드, pgbouncer 로컬 chart). 범위: 차트 교체, values 스키마, local-setup 스크립트, helm-validation 재검증.",
+      "related": "216,273",
+      "position": 90,
+      "status": "OPEN",
+      "created_at": "2026-12-05 08:43:46",
+      "updated_at": "2026-12-05 08:43:46"
+    },
+    {
+      "id": 275,
+      "title": "helm lint 실패 — umbrella charts/의 apex-common이 Chart.yaml 의존성에 없음",
+      "severity": "MINOR",
+      "timeframe": "IN_VIEW",
+      "scope": "INFRA",
+      "type": "BUG",
+      "description": "helm v4.3.2에서 apex_infra/k8s/apex-pipeline에 'helm lint .'(기본·values-prod 모두)이 'chart metadata is missing these dependencies: apex-common'으로 실패한다. apex-common은 서비스 sub-chart가 file://../apex-common으로 쓰는 library chart인데 umbrella charts/ 안에 있어 umbrella의 sub-chart로 잡힌다. main(b30ddaf)에서도 같다. CI는 lint를 돌리지 않아(helm-validation은 install만) 드러나지 않았고, 차트 CLAUDE.md의 검증 절차(lint)가 지금은 항상 실패한다. 후보: apex-common을 umbrella 의존성(condition 없이 library)으로 선언하거나 charts/ 밖으로 옮기고 sub-chart repository 경로 조정. helm template은 정상.",
+      "position": 91,
+      "status": "OPEN",
+      "created_at": "2026-12-05 08:46:37",
+      "updated_at": "2026-12-05 08:46:37"
     },
     {
       "id": 41,
@@ -223,6 +250,22 @@
       "status": "OPEN",
       "created_at": "2026-12-05 00:11:31",
       "updated_at": "2026-12-05 00:11:31"
+    },
+    {
+      "id": 273,
+      "title": "helm-validation 실패 — Bitnami 이미지가 ECR Public에서도 삭제됨 (ImagePullBackOff)",
+      "severity": "CRITICAL",
+      "timeframe": "NOW",
+      "scope": "INFRA",
+      "type": "BUG",
+      "description": "main CI(b30ddaf) helm-validation에서 인프라 Pod 7개가 ImagePullBackOff(NotFound). BACKLOG-216에서 Docker Hub 삭제를 피해 옮긴 public.ecr.aws/bitnami의 kafka 4.0.0-debian-12-r10, redis 8.0.3-debian-12-r1, postgresql 17.6.0-debian-12-r4, pgbouncer 1.25.1이 모두 사라졌다(ECR 저장소 404). Docker Hub bitnami에도 없고, bitnamilegacy에는 kafka·redis·postgresql 같은 태그가 있으며 pgbouncer는 1.24.1-debian-12-r10까지만 있다. 로컬 docker-compose.yml의 bitnami/pgbouncer:1.25.1도 같은 이유로 pull 불가. 여파로 deploy·release-tag 스킵. 조치: Helm 인프라와 compose pgbouncer를 docker.io/bitnamilegacy로 교체, pgbouncer는 1.24.1로 내림.",
+      "related": "216",
+      "position": 23,
+      "status": "RESOLVED",
+      "resolution": "FIXED",
+      "resolved_at": "2026-12-05 08:48:23",
+      "created_at": "2026-12-05 08:43:38",
+      "updated_at": "2026-12-05 08:48:23"
     },
     {
       "id": 272,
