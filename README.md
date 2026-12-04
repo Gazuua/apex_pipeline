@@ -58,7 +58,7 @@ Shared 모델에는 **64-shard 파티셔닝**(업계 표준 최적화)을 적용
 </tbody>
 </table>
 
-> 📊 [**벤치마크 보고서 허브**](https://gazuua.github.io/apex_pipeline/benchmark/) · [v0.6.5 i7-14700 3-way 비교](https://gazuua.github.io/apex_pipeline/benchmark/v0.6.5.0/i7-14700-20C28T/report.html) · [v0.6.5 i5-9300H 3-way 비교](https://gazuua.github.io/apex_pipeline/benchmark/v0.6.5.0/i5-9300H-4C8T/report.html)
+> 📊 [**벤치마크 보고서 허브**](https://gazuua.github.io/apex_pipeline/benchmark/) · [v0.6.5 R9 9950X vs i7-14700](https://gazuua.github.io/apex_pipeline/benchmark/v0.6.5.0/R9-9950X-16C32T/report.html) · [v0.6.5 i7-14700 3-way 비교](https://gazuua.github.io/apex_pipeline/benchmark/v0.6.5.0/i7-14700-20C28T/report.html) · [v0.6.5 i5-9300H 3-way 비교](https://gazuua.github.io/apex_pipeline/benchmark/v0.6.5.0/i5-9300H-4C8T/report.html)
 
 <details>
 <summary>💡 <b>왜 Per-core가 선형 확장하고, Shared는 정체하는가?</b></summary>
@@ -93,7 +93,7 @@ Shared 모델에는 **64-shard 파티셔닝**(업계 표준 최적화)을 적용
 **결론:** lock 최적화(샤딩, reader-writer lock 등)만으로는 한계가 있습니다. **`io_context` 자체를 워커별로 분리**해야 진정한 선형 확장이 가능하며, 이것이 Apex Core의 per-core shared-nothing 아키텍처를 채용한 근본적 이유입니다.
 
 <sub>측정 환경: Intel i7-14700 (8P+12E=20C/28T, L3 33MB) · 64GB RAM · MSVC C++23 Release · 워크로드: 워커당 1,000 세션 × 50,000 메시지 (세션 조회 + 상태 수정)</sub><br/>
-<sub>※ 8워커 이후 완만한 하락은 P/E 하이브리드 코어 비대칭에 의한 것으로, 균일 코어 서버 CPU(Xeon/EPYC)에서는 선형 확장이 지속됩니다.</sub>
+<sub>※ 8워커 이후 하락은 P/E 하이브리드 탓이 아닙니다. 균일 16코어 R9 9950X에서도 같은 모양(16워커 4.0x)이었고, 원인은 메시지마다 <code>post</code>하는 워크로드의 io_context post/run 비용(Windows IOCP)입니다. post 하나에 메시지 1,024개를 담고 워커를 물리 코어에 고정하면 9950X 16워커에서 13.2x까지 확장됩니다 — <a href="https://gazuua.github.io/apex_pipeline/benchmark/v0.6.5.0/R9-9950X-16C32T/report.html">R9 9950X 비교 보고서</a>.</sub>
 </details>
 
 ## 아키텍처

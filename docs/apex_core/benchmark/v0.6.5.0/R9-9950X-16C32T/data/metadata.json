@@ -1,0 +1,31 @@
+{
+  "version": "v0.6.5",
+  "date": "2026-12-04",
+  "host_name": "DESKTOP-834FLN9",
+  "cpu_name": "AMD Ryzen 9 9950X (Zen 5)",
+  "short_name": "R9 9950X",
+  "physical_cores": 16,
+  "logical_cores": 32,
+  "p_cores": 0,
+  "e_cores": 0,
+  "ccd_count": 2,
+  "mhz_per_cpu": 4300,
+  "max_boost_mhz": 5700,
+  "caches": {
+    "l1d": "48 KB (per-core)",
+    "l2": "1 MB (per-core)",
+    "l3": "64 MB (CCD당 32 MB)"
+  },
+  "numa_nodes": 1,
+  "affinity_support": true,
+  "total_ram_mb": 32768,
+  "ram_type": "DDR5",
+  "ram_speed_mhz": 6000,
+  "compiler": "MSVC 19.44.35230, C++23",
+  "build_type": "Release",
+  "benchmark_library": "Google Benchmark v1.9.4",
+  "os": "Windows 11 Pro (build 26200, VBS/HVCI 켜짐)",
+  "power_plan": "고성능",
+  "commit": "c3cf395 (마이크로·코어 간 등 18개 파일), 496c51f (architecture_comparison·scaling_diagnostics 4개 파일)",
+  "notes": "VS Build Tools 2026에 MSVC 14.44 툴셋을 추가 설치하고 의존성까지 14.44로 빌드 (14.52는 release 오컴파일, BACKLOG-266). 측정 중 Chrome·Steam 실행 상태(유휴). architecture_comparison·scaling_diagnostics(OFF/ON)는 배치 워크로드 코드(SPSC lost wakeup 수정 포함)로 2026-12-05 0시에 5회 반복 재측정, 보고서는 중앙값. 이 affinity OFF 실행에서는 OS가 워커 둘을 한 물리 코어(SMT 형제)에 놓아 3워커부터 워커당 처리량이 절반. 나머지 18개 파일은 SPSC 수정 전 코드(c3cf395)."
+}

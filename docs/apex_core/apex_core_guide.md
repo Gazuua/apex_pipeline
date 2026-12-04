@@ -751,7 +751,7 @@ co_await server.cross_core_post(target_core, [=]{
 SPSC all-to-all mesh 기반 크로스코어 메시지 전달 API:
 
 - **`post_to(core_id, CoreMessage)`** — 동기 전달. 코어 스레드에서는 SPSC 큐 직접 enqueue, 비코어 스레드(Kafka consumer 등)에서는 asio::post fallback
-- **`co_post_to(core_id, CoreMessage)`** — awaitable. 큐가 full이면 비동기 대기 후 재시도 (backpressure)
+- **`co_post_to(core_id, CoreMessage)`** — awaitable. 큐가 full이면 비동기 대기 후 재시도 (backpressure). 같은 코어의 코루틴 여럿이 같은 큐에서 동시에 기다려도 되고, 도착 순서대로 깨어난다. 메시 종료(`SpscMesh::shutdown`) 시 대기 중인 호출은 모두 `operation_aborted`로 취소된다
 - **`cross_core_post_msg`**, **`broadcast_cross_core`** — co_post_to 기반으로 awaitable 전환
 
 ```cpp
