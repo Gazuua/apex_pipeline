@@ -114,8 +114,16 @@ body {
     </div>
     <p class="version-desc">
       NUMA 바인딩 + Core Affinity 적용. 물리 코어 1:1 핀닝, P/E 코어 분류, NUMA-local 메모리 재할당.
-      3-way 비교(OFF/ON) + 버전 간 성능 변화 분석.
+      3-way 비교(OFF/ON) + 버전 간 성능 변화 분석.<br/>
+      R9 9950X 추가(2026-12): 균일 16코어 + 배치 워크로드(post당 메시지 1,024개)에서 Per-core 16워커 13.2배.
     </p>
+    <div class="hw-section">
+      <div class="hw-name">AMD Ryzen 9 9950X <span class="chip">16C/32T (균일 코어) · 32GB</span> <span class="chip">2026-12-04</span></div>
+      <div class="report-links">
+        <a href="v0.6.5.0/R9-9950X-16C32T/standard.html" class="report-link">벤치마크 보고서</a>
+        <a href="v0.6.5.0/R9-9950X-16C32T/report.html" class="report-link secondary">i7-14700 비교 보고서</a>
+      </div>
+    </div>
     <div class="hw-section">
       <div class="hw-name">Intel Core i7-14700 <span class="chip">20C/28T (8P+12E) · 65GB</span></div>
       <div class="report-links">

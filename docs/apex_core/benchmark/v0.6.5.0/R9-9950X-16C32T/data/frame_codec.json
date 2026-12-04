@@ -1,0 +1,164 @@
+{
+  "context": {
+    "date": "2026-12-04T21:35:00+09:00",
+    "host_name": "DESKTOP-834FLN9",
+    "executable": "C:/Users/user/.workspace/apex_pipeline\\apex_core\\bin\\release\\bench_frame_codec.exe",
+    "num_cpus": 32,
+    "mhz_per_cpu": 4300,
+    "caches": [
+      {
+        "type": "Data",
+        "level": 1,
+        "size": 49152,
+        "num_sharing": 2
+      },
+      {
+        "type": "Instruction",
+        "level": 1,
+        "size": 32768,
+        "num_sharing": 2
+      },
+      {
+        "type": "Unified",
+        "level": 2,
+        "size": 1048576,
+        "num_sharing": 2
+      },
+      {
+        "type": "Unified",
+        "level": 3,
+        "size": 33554432,
+        "num_sharing": 16
+      }
+    ],
+    "load_avg": [],
+    "library_version": "v1.9.4",
+    "library_build_type": "release",
+    "json_schema_version": 1,
+    "logical_cores": "32",
+    "physical_cores": "16",
+    "total_ram_mb": "31936"
+  },
+  "benchmarks": [
+    {
+      "name": "BM_FrameCodec_Encode/64",
+      "family_index": 0,
+      "per_family_instance_index": 0,
+      "run_name": "BM_FrameCodec_Encode/64",
+      "run_type": "iteration",
+      "repetitions": 1,
+      "repetition_index": 0,
+      "threads": 1,
+      "iterations": 56000000,
+      "real_time": 1.2498273214289059e+01,
+      "cpu_time": 1.2555803571428571e+01,
+      "time_unit": "ns",
+      "bytes_per_second": 6.0529777777777777e+09
+    },
+    {
+      "name": "BM_FrameCodec_Encode/512",
+      "family_index": 0,
+      "per_family_instance_index": 1,
+      "run_name": "BM_FrameCodec_Encode/512",
+      "run_type": "iteration",
+      "repetitions": 1,
+      "repetition_index": 0,
+      "threads": 1,
+      "iterations": 37333333,
+      "real_time": 1.8784376953424928e+01,
+      "cpu_time": 1.8415178735849810e+01,
+      "time_unit": "ns",
+      "bytes_per_second": 2.8454787624727272e+10
+    },
+    {
+      "name": "BM_FrameCodec_Encode/4096",
+      "family_index": 0,
+      "per_family_instance_index": 2,
+      "run_name": "BM_FrameCodec_Encode/4096",
+      "run_type": "iteration",
+      "repetitions": 1,
+      "repetition_index": 0,
+      "threads": 1,
+      "iterations": 21333333,
+      "real_time": 3.1947141124181446e+01,
+      "cpu_time": 3.1494141117095953e+01,
+      "time_unit": "ns",
+      "bytes_per_second": 1.3043695920223256e+11
+    },
+    {
+      "name": "BM_FrameCodec_Encode/16384",
+      "family_index": 0,
+      "per_family_instance_index": 3,
+      "run_name": "BM_FrameCodec_Encode/16384",
+      "run_type": "iteration",
+      "repetitions": 1,
+      "repetition_index": 0,
+      "threads": 1,
+      "iterations": 7466667,
+      "real_time": 1.0220371418743021e+02,
+      "cpu_time": 1.0253905792236348e+02,
+      "time_unit": "ns",
+      "bytes_per_second": 1.5990004523363266e+11
+    },
+    {
+      "name": "BM_FrameCodec_Decode/64",
+      "family_index": 1,
+      "per_family_instance_index": 0,
+      "run_name": "BM_FrameCodec_Decode/64",
+      "run_type": "iteration",
+      "repetitions": 1,
+      "repetition_index": 0,
+      "threads": 1,
+      "iterations": 23578947,
+      "real_time": 2.8366203121825588e+01,
+      "cpu_time": 2.7832031684875496e+01,
+      "time_unit": "ns",
+      "bytes_per_second": 2.7306666240000000e+09
+    },
+    {
+      "name": "BM_FrameCodec_Decode/512",
+      "family_index": 1,
+      "per_family_instance_index": 1,
+      "run_name": "BM_FrameCodec_Decode/512",
+      "run_type": "iteration",
+      "repetitions": 1,
+      "repetition_index": 0,
+      "threads": 1,
+      "iterations": 19478261,
+      "real_time": 3.5541530119165387e+01,
+      "cpu_time": 3.4493582358301907e+01,
+      "time_unit": "ns",
+      "bytes_per_second": 1.5191231648744186e+10
+    },
+    {
+      "name": "BM_FrameCodec_Decode/4096",
+      "family_index": 1,
+      "per_family_instance_index": 2,
+      "run_name": "BM_FrameCodec_Decode/4096",
+      "run_type": "iteration",
+      "repetitions": 1,
+      "repetition_index": 0,
+      "threads": 1,
+      "iterations": 10000000,
+      "real_time": 5.0905280000006314e+01,
+      "cpu_time": 5.0000000000000000e+01,
+      "time_unit": "ns",
+      "bytes_per_second": 8.2160000000000000e+10
+    },
+    {
+      "name": "BM_FrameCodec_Decode/16384",
+      "family_index": 1,
+      "per_family_instance_index": 3,
+      "run_name": "BM_FrameCodec_Decode/16384",
+      "run_type": "iteration",
+      "repetitions": 1,
+      "repetition_index": 0,
+      "threads": 1,
+      "iterations": 4977778,
+      "real_time": 1.3365941590803254e+02,
+      "cpu_time": 1.3183593161446734e+02,
+      "time_unit": "ns",
+      "bytes_per_second": 1.2436670184838095e+11
+    }
+  ]
+}

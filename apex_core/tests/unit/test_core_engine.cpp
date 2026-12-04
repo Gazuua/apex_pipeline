@@ -7,6 +7,7 @@
 #include <boost/asio/awaitable.hpp>
 #include <boost/asio/co_spawn.hpp>
 #include <boost/asio/detached.hpp>
+#include <boost/asio/post.hpp>
 
 #include <gtest/gtest.h>
 
@@ -598,6 +599,97 @@ TEST(CoreEngineTest, CoPostToBackpressure)
     // All 3 messages should have been received by core 1
     ASSERT_TRUE(apex::test::wait_for([&]() { return received_count.load(std::memory_order_acquire) >= 3; }));
     EXPECT_EQ(received_count.load(), 3);
+
+    engine.stop();
+    engine.join();
+}
+
+// core 1의 drain이 (0→1) 큐를 지나간 뒤 core 0이 메시지를 넣는다.
+// drain 도중 들어온 요청 때문에 drain이 한 번 더 돌아야 전달된다.
+TEST(CoreEngineTest, PostTo_RequestDuringDrainIsDelivered)
+{
+    CoreEngine engine({.num_cores = 3,
+                       .spsc_queue_capacity = 64,
+                       .tick_interval = std::chrono::milliseconds{50},
+                       .drain_batch_limit = 1024,
+                       .core_assignments = {},
+                       .numa_aware = false});
+
+    std::atomic<bool> late_posted{false};
+    std::atomic<bool> late_received{false};
+    engine.set_message_handler([&](uint32_t core_id, const CoreMessage& msg) {
+        if (core_id != 1)
+            return;
+        if (msg.source_core == 2)
+        {
+            // 첫 drain은 (0→1), (2→1) 순서로 돈다 — (0→1)은 이미 비어 있는 채로 지나갔다
+            boost::asio::post(engine.io_context(0), [&] {
+                (void)engine.post_to(1, CoreMessage{.op = CrossCoreOp::Custom, .source_core = 0, .data = 7});
+                late_posted.store(true, std::memory_order_release);
+            });
+            while (!late_posted.load(std::memory_order_acquire))
+                std::this_thread::yield();
+        }
+        else if (msg.source_core == 0)
+        {
+            late_received.store(true, std::memory_order_release);
+        }
+    });
+
+    engine.start();
+    ASSERT_TRUE(apex::test::wait_for([&]() { return engine.running(); }));
+
+    boost::asio::post(engine.io_context(2), [&] {
+        (void)engine.post_to(1, CoreMessage{.op = CrossCoreOp::Custom, .source_core = 2, .data = 1});
+    });
+    EXPECT_TRUE(apex::test::wait_for([&]() { return late_received.load(std::memory_order_acquire); }));
+
+    engine.stop();
+    engine.join();
+}
+
+// 메시지를 하나씩 주고받는다. 큐에는 매번 메시지가 하나뿐이라 drain 예약을 놓치면 그대로 멈춘다.
+TEST(CoreEngineTest, PostTo_PingPongNeverStalls)
+{
+    constexpr int kRounds = 20'000;
+    CoreEngine engine({.num_cores = 2,
+                       .spsc_queue_capacity = 64,
+                       .tick_interval = std::chrono::milliseconds{50},
+                       .drain_batch_limit = 1024,
+                       .core_assignments = {},
+                       .numa_aware = false});
+
+    std::atomic<int> received{0};
+    engine.set_message_handler([&](uint32_t, const CoreMessage&) { received.fetch_add(1, std::memory_order_release); });
+    engine.start();
+    ASSERT_TRUE(apex::test::wait_for([&]() { return engine.running(); }));
+
+    std::atomic<int> stalled_at{-1};
+    std::atomic<bool> done{false};
+    boost::asio::post(engine.io_context(0), [&] {
+        const CoreMessage msg{.op = CrossCoreOp::Custom, .source_core = 0, .data = 0};
+        for (int i = 0; i < kRounds; ++i)
+        {
+            (void)engine.post_to(1, msg);
+            const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds{5};
+            while (received.load(std::memory_order_acquire) <= i)
+            {
+                if (std::chrono::steady_clock::now() > deadline)
+                {
+                    stalled_at.store(i, std::memory_order_relaxed);
+                    done.store(true, std::memory_order_release);
+                    return;
+                }
+                std::this_thread::yield();
+            }
+        }
+        done.store(true, std::memory_order_release);
+    });
+
+    ASSERT_TRUE(
+        apex::test::wait_for([&]() { return done.load(std::memory_order_acquire); }, std::chrono::seconds{120}));
+    EXPECT_EQ(stalled_at.load(), -1) << "message stuck in the SPSC queue (lost drain)";
+    EXPECT_EQ(received.load(), kRounds);
 
     engine.stop();
     engine.join();

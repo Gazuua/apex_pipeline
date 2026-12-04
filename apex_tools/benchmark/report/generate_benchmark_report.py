@@ -58,6 +58,14 @@ def _resolve_data_dir(directory, hardware=None):
     return dirpath
 
 
+def _collapse_repetitions(benchmarks):
+    """반복 측정(--benchmark_repetitions) 결과면 중앙값 집계만 남겨 단일 측정처럼 다룬다."""
+    medians = [b for b in benchmarks if b.get('run_type') == 'aggregate' and b.get('aggregate_name') == 'median']
+    if not medians:
+        return benchmarks
+    return [dict(b, name=b.get('run_name', b['name']), run_type='iteration') for b in medians]
+
+
 def load_benchmarks(directory, hardware=None):
     """디렉토리 내 벤치마크 JSON 로드. metadata.json은 제외."""
     results = {}
@@ -71,7 +79,7 @@ def load_benchmarks(directory, hardware=None):
             with open(jf, encoding='utf-8') as f:
                 data = json.load(f)
             results[jf.stem] = {
-                'benchmarks': data.get('benchmarks', []),
+                'benchmarks': _collapse_repetitions(data.get('benchmarks', [])),
                 'context': data.get('context', {}),
             }
         except (json.JSONDecodeError, KeyError):
@@ -212,7 +220,7 @@ def build_html(cur, base, analysis, metadata, current_ver, baseline_ver):
     ram_info = f"{metadata.get('total_ram_mb', '-')} MB"
     ram_speed = metadata.get('ram_speed_mhz', '')
     if ram_speed:
-        ram_info += f" (DDR4-{ram_speed})"
+        ram_info += f" ({metadata.get('ram_type', 'DDR4')}-{ram_speed})"
     cores_info = f"{metadata.get('physical_cores', '-')}C/{metadata.get('logical_cores', '-')}T"
     cache_info = f"L1D {l1d} / L2 {l2} / L3 {l3}"
     version_info = current_ver
@@ -243,6 +251,9 @@ def build_html(cur, base, analysis, metadata, current_ver, baseline_ver):
 
     # ── Architecture comparison raw data (for JS chart) ──
     embed_data['architecture_comparison'] = cur.get('architecture_comparison', {})
+    # 배치 차트는 affinity ON을 쓴다: OFF는 OS가 워커 둘을 한 물리 코어(SMT 형제)에 놓는 실행이 섞인다
+    if 'architecture_comparison_affinity' in cur:
+        embed_data['architecture_comparison_affinity'] = cur['architecture_comparison_affinity']
 
     # ── Section nav items ──
     nav_items = [
@@ -1046,6 +1057,7 @@ def _section_integration(cur, base, has_baseline, an, integration_data):
 
   <h3 class="sub-header">Throughput Scaling — Per-core vs Shared io_context</h3>
   <div class="chart-container" id="chart-integration-scaling" style="height:480px;"></div>
+  <div class="chart-container" id="chart-integration-batched" style="height:480px;"></div>
 
   {latency_html}
 
@@ -2388,42 +2400,62 @@ function deltaColor(pct, isTime) {{
 // =====================================================
 // Integration: Throughput Scaling — Per-core vs Shared
 // =====================================================
-(function() {{
-  var arch = D.architecture_comparison || {{}};
+// variant: 'Stateful' (메시지당 post, 하네스 포함) | 'Batched' (post당 1024개, 병렬 구간)
+function drawArchScaling(divId, stem, variant, titleText) {{
+  var arch = D[stem] || {{}};
   var bms = arch.benchmarks || [];
   if (!bms.length) return;
 
-  var labels = [], pcIps = [], shIps = [];
+  var labels = [], pcIps = [], shIps = [], lfIps = [];
   bms.forEach(function(b) {{
+    if (b.run_type === 'aggregate') return;
     var ips = (b.items_per_second || 0) / 1e6;
     var m = b.name.match(/\\/(\\d+)/);
     var w = m ? m[1] : '?';
-    if (b.name.indexOf('PerCore') >= 0) {{
+    if (b.name.indexOf('BM_PerCore_' + variant + '/') === 0) {{
       labels.push(w + ' workers');
       pcIps.push(ips);
-    }} else {{
+    }} else if (b.name.indexOf('BM_Shared_' + variant + '/') === 0) {{
       shIps.push(ips);
+    }} else if (b.name.indexOf('BM_Shared_LockFree_' + variant + '/') === 0) {{
+      lfIps.push(ips);
     }}
   }});
-  if (!labels.length) return;
+  if (!labels.length) {{
+    var el = document.getElementById(divId);
+    if (el) el.style.display = 'none';
+    return;
+  }}
 
-  Plotly.newPlot('chart-integration-scaling', [
+  Plotly.newPlot(divId, [
     {{ x: labels, y: pcIps, name: 'Per-core io_context',
        type: 'scatter', mode: 'lines+markers',
-       line: {{ color: C.improve, width: 3 }},
-       marker: {{ size: 9, color: C.improve }},
+       line: {{ color: C.success, width: 3 }},
+       marker: {{ size: 9, color: C.success }},
        hovertemplate: '%{{x}}<br>%{{y:.2f}}M msg/s<extra>Per-core</extra>' }},
     {{ x: labels, y: shIps, name: 'Shared io_context (64-shard)',
        type: 'scatter', mode: 'lines+markers',
-       line: {{ color: C.warning, width: 3, dash: 'dash' }},
-       marker: {{ size: 9, color: C.warning }},
+       line: {{ color: C.accent, width: 3, dash: 'dash' }},
+       marker: {{ size: 9, color: C.accent }},
        hovertemplate: '%{{x}}<br>%{{y:.2f}}M msg/s<extra>Shared</extra>' }},
-  ], mergeLayout({{
-    title: {{ text: 'Per-core vs Shared io_context — Throughput Scaling', font: {{ size: 16 }} }},
+  ].concat(lfIps.length ? [
+    {{ x: labels, y: lfIps, name: 'Shared io_context (concurrent_flat_map)',
+       type: 'scatter', mode: 'lines+markers',
+       line: {{ color: C.purple, width: 3, dash: 'dot' }},
+       marker: {{ size: 9, color: C.purple }},
+       hovertemplate: '%{{x}}<br>%{{y:.2f}}M msg/s<extra>Shared (lock-free)</extra>' }},
+  ] : []), mergeLayout({{
+    title: {{ text: titleText, font: {{ size: 16 }} }},
     yaxis: {{ title: 'Throughput (M msg/s)', rangemode: 'tozero' }},
     legend: {{ orientation: 'h', y: 1.12, x: 0.5, xanchor: 'center' }},
   }}), {{ responsive: true }});
-}})();
+}}
+drawArchScaling('chart-integration-scaling', 'architecture_comparison', 'Stateful',
+  'Throughput Scaling — 1 message per post (whole run, affinity OFF)');
+var batchStem = D.architecture_comparison_affinity ? 'architecture_comparison_affinity' : 'architecture_comparison';
+drawArchScaling('chart-integration-batched', batchStem, 'Batched',
+  'Throughput Scaling — 1024 messages per post (parallel phase, affinity ' +
+  (batchStem === 'architecture_comparison' ? 'OFF' : 'ON') + ')');
 
 // Sidebar active state tracking
 // =====================================================

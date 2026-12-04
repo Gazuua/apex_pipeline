@@ -10,6 +10,8 @@ apex_core/benchmarks/          ← C++ 벤치마크 (빌드 시스템 통합)
 ├── bench_main.cpp             ← 커스텀 main (SystemProfile 자동 출력)
 ├── bench_helpers.hpp          ← 공통 유틸 (TCP 소켓 페어, 프레임 빌더)
 ├── system_profile.hpp         ← CPU/RAM 자동 감지 (Windows/Linux)
+├── bench_affinity_helper.hpp  ← --affinity=on 처리 (물리 코어 1:1 핀닝)
+├── bench_scaling_points.hpp   ← 스케일링 벤치마크 공통 워커 수 스윕
 ├── micro/                     ← 마이크로 벤치마크 (단일 컴포넌트)
 │   ├── bench_mpsc_queue.cpp
 │   ├── bench_ring_buffer.cpp
@@ -22,11 +24,15 @@ apex_core/benchmarks/          ← C++ 벤치마크 (빌드 시스템 통합)
     ├── bench_cross_core_latency.cpp
     ├── bench_cross_core_message_passing.cpp
     ├── bench_frame_pipeline.cpp
-    └── bench_session_throughput.cpp
+    ├── bench_session_throughput.cpp
+    ├── bench_architecture_comparison.cpp  ← Per-core vs Shared 스케일링 (메시지당 post / 64개 묶음 post)
+    └── bench_scaling_diagnostics.cpp      ← Per-core 확장 한계 분해 (병렬 구간만 측정)
 
 apex_tools/benchmark/          ← Python 보고서 생성 도구
+├── run_all_benchmarks.ps1            ← 전체 실행 (-Hardware 필수)
 └── report/
     ├── generate_benchmark_report.py  ← 시각화 차트 + PDF 보고서 통합
+    ├── generate_hardware_comparison.py ← 같은 버전, 하드웨어 2대 비교 보고서
     ├── requirements.txt
     └── README.md                     ← 상세 사용법
 
@@ -115,6 +121,7 @@ apex-agent queue benchmark apex_core/bin/release/bench_cross_core_message_passin
 apex-agent queue benchmark apex_core/bin/release/bench_frame_pipeline.exe
 apex-agent queue benchmark apex_core/bin/release/bench_session_throughput.exe
 apex-agent queue benchmark apex_core/bin/release/bench_architecture_comparison.exe
+apex-agent queue benchmark apex_core/bin/release/bench_scaling_diagnostics.exe
 ```
 
 | 벤치마크 | 측정 대상 |
@@ -123,7 +130,8 @@ apex-agent queue benchmark apex_core/bin/release/bench_architecture_comparison.e
 | `bench_cross_core_message_passing` | 코어 간 메시지 처리량 |
 | `bench_frame_pipeline` | encode → ring buffer → decode → dispatch 전체 경로 |
 | `bench_session_throughput` | 세션 기반 메시지 처리량 |
-| `bench_architecture_comparison` | Per-core vs Shared 아키텍처 비교 |
+| `bench_architecture_comparison` | Per-core vs Shared 아키텍처 비교 — `*_Stateful`: 메시지당 post, 전체 시간 (v0.6.5 이전 측정과 비교용) · `*_Batched`: post당 메시지 64개, 병렬 구간만 |
+| `bench_scaling_diagnostics` | Per-core 확장 한계 분해 — 병렬 구간만(post + run), 연산만(asio 없음) |
 
 ### E2E 부하 테스트
 

@@ -101,26 +101,37 @@ func (m *Manager) NextID(ctx context.Context) (int, error) {
 // Add inserts a new backlog item. If Position is 0, it is auto-assigned to the
 // end of the item's timeframe group (max position in that group + 1).
 func (m *Manager) Add(ctx context.Context, item *BacklogItem) error {
+	return m.add(ctx, item, false)
+}
+
+// add inserts a new backlog item. fromImport restores an item from BACKLOG.json
+// into a DB that lacks it (BACKLOG-272): position and created_at/updated_at keep
+// the file's values (history items have position 0), and a RESOLVED item is
+// history, stored as the file has it — older ones carry values today's enums
+// reject (no timeframe, retired scopes like E2E). Either way a fresh DB exports
+// the file unchanged.
+func (m *Manager) add(ctx context.Context, item *BacklogItem, fromImport bool) error {
 	ml.Info("Add begin", "title", item.Title, "severity", item.Severity,
 		"timeframe", item.Timeframe, "scope", item.Scope, "type", item.Type)
-	if err := ValidateSeverity(item.Severity); err != nil {
-		return err
-	}
-	// Reject empty timeframe at Add level (allowed only via import for history items).
-	if item.Timeframe == "" {
-		return fmt.Errorf("timeframe is required (use NOW, IN_VIEW, or DEFERRED)")
-	}
-	if err := ValidateTimeframe(item.Timeframe); err != nil {
-		return err
-	}
-	if err := ValidateType(item.Type); err != nil {
-		return err
-	}
-	if err := ValidateScope(item.Scope); err != nil {
-		return err
+	if !fromImport || item.Status != StatusResolved {
+		if err := ValidateSeverity(item.Severity); err != nil {
+			return err
+		}
+		if item.Timeframe == "" {
+			return fmt.Errorf("timeframe is required (use NOW, IN_VIEW, or DEFERRED)")
+		}
+		if err := ValidateTimeframe(item.Timeframe); err != nil {
+			return err
+		}
+		if err := ValidateType(item.Type); err != nil {
+			return err
+		}
+		if err := ValidateScope(item.Scope); err != nil {
+			return err
+		}
 	}
 
-	if item.Position == 0 {
+	if item.Position == 0 && !fromImport {
 		row := m.q.QueryRow(ctx,
 			"SELECT COALESCE(MAX(position), 0) FROM backlog_items WHERE timeframe = ?",
 			item.Timeframe,
@@ -137,16 +148,25 @@ func (m *Manager) Add(ctx context.Context, item *BacklogItem) error {
 		status = StatusOpen
 	}
 
+	// Empty means now (column default).
+	createdAt, updatedAt := "", ""
+	if fromImport {
+		createdAt, updatedAt = item.CreatedAt, item.UpdatedAt
+	}
+
 	if item.ID == 0 {
 		// AUTOINCREMENT: id 생략 시 SQLite가 자동 할당
 		result, err := m.q.Exec(ctx, `
 			INSERT INTO backlog_items
 				(title, severity, timeframe, scope, type, description, related,
-				 position, status, resolution, resolved_at)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+				 position, status, resolution, resolved_at, created_at, updated_at)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
+				COALESCE(NULLIF(?, ''), datetime('now','localtime')),
+				COALESCE(NULLIF(?, ''), datetime('now','localtime')))`,
 			item.Title, item.Severity, item.Timeframe, item.Scope, item.Type,
 			item.Description, item.Related, item.Position, status,
 			store.NullableString(item.Resolution), store.NullableString(item.ResolvedAt),
+			createdAt, updatedAt,
 		)
 		if err != nil {
 			return fmt.Errorf("Add: %w", err)
@@ -160,11 +180,14 @@ func (m *Manager) Add(ctx context.Context, item *BacklogItem) error {
 		_, err := m.q.Exec(ctx, `
 			INSERT INTO backlog_items
 				(id, title, severity, timeframe, scope, type, description, related,
-				 position, status, resolution, resolved_at)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+				 position, status, resolution, resolved_at, created_at, updated_at)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
+				COALESCE(NULLIF(?, ''), datetime('now','localtime')),
+				COALESCE(NULLIF(?, ''), datetime('now','localtime')))`,
 			item.ID, item.Title, item.Severity, item.Timeframe, item.Scope, item.Type,
 			item.Description, item.Related, item.Position, status,
 			store.NullableString(item.Resolution), store.NullableString(item.ResolvedAt),
+			createdAt, updatedAt,
 		)
 		if err != nil {
 			return fmt.Errorf("Add: %w", err)
@@ -311,6 +334,60 @@ func (m *Manager) ListAll(ctx context.Context) ([]BacklogItem, error) {
 		return nil, fmt.Errorf("ListAll rows: %w", err)
 	}
 	return items, nil
+}
+
+// restoreImportTimestamps repairs a row that an import before BACKLOG-272 inserted
+// with the import time instead of the file's timestamps; otherwise every export
+// from that DB rewrites them. created_at only moves earlier: nothing is created
+// later than the file records. updated_at returns to the file's value only while
+// the row matches the file in every exported field, so a local change keeps its
+// newer time (and the stale-import guard keeps working).
+func (m *Manager) restoreImportTimestamps(ctx context.Context, item BacklogItem) error {
+	existing, err := m.Get(ctx, item.ID)
+	if err != nil {
+		return fmt.Errorf("restoreImportTimestamps #%d: %w", item.ID, err)
+	}
+	if existing == nil {
+		return nil
+	}
+
+	createdAt := existing.CreatedAt
+	if item.CreatedAt != "" && item.CreatedAt < createdAt {
+		createdAt = item.CreatedAt
+	}
+	updatedAt := existing.UpdatedAt
+	if item.UpdatedAt != "" && item.UpdatedAt < updatedAt && sameExportedFields(existing, &item) {
+		updatedAt = item.UpdatedAt
+	}
+	if createdAt == existing.CreatedAt && updatedAt == existing.UpdatedAt {
+		return nil
+	}
+
+	if _, err := m.q.Exec(ctx,
+		"UPDATE backlog_items SET created_at = ?, updated_at = ? WHERE id = ?",
+		createdAt, updatedAt, item.ID,
+	); err != nil {
+		return fmt.Errorf("restoreImportTimestamps #%d: %w", item.ID, err)
+	}
+	ml.Info("import timestamps restored", "id", item.ID, "created_at", createdAt, "updated_at", updatedAt)
+	return nil
+}
+
+// sameExportedFields reports whether a and b match in every field export writes,
+// timestamps aside.
+func sameExportedFields(a, b *BacklogItem) bool {
+	return a.Title == b.Title &&
+		a.Severity == b.Severity &&
+		a.Timeframe == b.Timeframe &&
+		a.Scope == b.Scope &&
+		a.Type == b.Type &&
+		a.Description == b.Description &&
+		a.Related == b.Related &&
+		a.Position == b.Position &&
+		a.Status == b.Status &&
+		a.Resolution == b.Resolution &&
+		a.ResolvedAt == b.ResolvedAt &&
+		a.BlockedReason == b.BlockedReason
 }
 
 // UpdateFromImport updates metadata fields for an existing item from JSON/MD import.

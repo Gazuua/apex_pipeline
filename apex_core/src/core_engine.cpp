@@ -36,11 +36,11 @@ CoreEngine::CoreEngine(CoreEngineConfig config)
         config_.num_cores = (hw > 0) ? hw : 1;
     }
 
-    // Per-core drain coalescing flags
-    drain_pending_ = std::make_unique<std::atomic<bool>[]>(config_.num_cores);
+    // Per-core drain request counts (coalescing)
+    drain_requests_ = std::make_unique<std::atomic<uint32_t>[]>(config_.num_cores);
     for (uint32_t i = 0; i < config_.num_cores; ++i)
     {
-        drain_pending_[i].store(false, std::memory_order_relaxed);
+        drain_requests_[i].store(0, std::memory_order_relaxed);
     }
 
     cores_.reserve(config_.num_cores);
@@ -114,11 +114,11 @@ void CoreEngine::start()
         throw std::logic_error("CoreEngine::start() called before join()");
     }
 
-    // Reset io_contexts and drain flags for re-run
+    // Reset io_contexts and drain request counts for re-run
     for (uint32_t i = 0; i < config_.num_cores; ++i)
     {
         cores_[i]->io_ctx.restart();
-        drain_pending_[i].store(false, std::memory_order_relaxed);
+        drain_requests_[i].store(0, std::memory_order_relaxed);
     }
 
     threads_.reserve(config_.num_cores);
@@ -217,27 +217,29 @@ boost::asio::awaitable<void> CoreEngine::co_post_to(uint32_t target_core, CoreMe
 
 void CoreEngine::schedule_drain(uint32_t target_core)
 {
-    if (!drain_pending_[target_core].exchange(true, std::memory_order_acq_rel))
-    {
-        boost::asio::post(cores_[target_core]->io_ctx, [this, target_core] {
-            drain_inbox(target_core);
-            drain_pending_[target_core].store(false, std::memory_order_release);
-            // Re-check: messages may have arrived during drain
-            if (mesh_)
-            {
-                for (uint32_t src = 0; src < core_count(); ++src)
-                {
-                    if (src == target_core)
-                        continue;
-                    if (!mesh_->queue(src, target_core).empty())
-                    {
-                        schedule_drain(target_core);
-                        return;
-                    }
-                }
-            }
-        });
-    }
+    // Every enqueue adds a request; only the 0 → 1 transition posts a drain. The drain subtracts the
+    // requests it saw before reading the queues, so a request that lands mid-drain leaves the count
+    // non-zero and the drain runs again. Both sides only RMW one atomic, so there is no store→load
+    // window (the old flag clear + empty() re-check) in which a wakeup can be lost.
+    if (drain_requests_[target_core].fetch_add(1, std::memory_order_acq_rel) == 0)
+        post_drain(target_core);
+}
+
+void CoreEngine::post_drain(uint32_t target_core)
+{
+    boost::asio::post(cores_[target_core]->io_ctx, [this, target_core] { run_drain(target_core); });
+}
+
+void CoreEngine::run_drain(uint32_t target_core)
+{
+    auto& requests = drain_requests_[target_core];
+    const auto seen = requests.load(std::memory_order_acquire);
+    const bool hit_limit = drain_inbox(target_core) >= config_.drain_batch_limit;
+
+    if (requests.fetch_sub(seen, std::memory_order_acq_rel) != seen)
+        post_drain(target_core); // requested meanwhile — the count stays non-zero, so only we re-post
+    else if (hit_limit)
+        schedule_drain(target_core); // batch limit left messages behind
 }
 
 void CoreEngine::broadcast(CoreMessage msg)
@@ -369,15 +371,14 @@ void CoreEngine::run_core(uint32_t core_id)
     ctx.io_ctx.run();
 }
 
-void CoreEngine::drain_inbox(uint32_t core_id)
+size_t CoreEngine::drain_inbox(uint32_t core_id)
 {
-    if (mesh_)
-    {
-        mesh_->drain_all_for(core_id,
-                             std::function<void(uint32_t, const CoreMessage&)>{
-                                 [this](uint32_t cid, const CoreMessage& msg) { dispatch_message(cid, msg); }},
-                             config_.drain_batch_limit);
-    }
+    if (!mesh_)
+        return 0;
+    return mesh_->drain_all_for(core_id,
+                                std::function<void(uint32_t, const CoreMessage&)>{
+                                    [this](uint32_t cid, const CoreMessage& msg) { dispatch_message(cid, msg); }},
+                                config_.drain_batch_limit);
 }
 
 void CoreEngine::start_tick_timer(uint32_t core_id)

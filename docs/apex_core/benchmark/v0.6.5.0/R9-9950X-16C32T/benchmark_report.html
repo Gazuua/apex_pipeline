@@ -1,0 +1,509 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>R9 9950X vs i7-14700 — 스케일링 비교</title>
+<script src="https://cdn.plot.ly/plotly-2.35.2.min.js"></script>
+<style>
+
+:root {
+  --bg: #0F172A; --card: #1E293B; --text: #F1F5F9; --text-sec: #94A3B8;
+  --border: rgba(255,255,255,0.06); --accent: #D4A843; --improve: #34D399;
+  --series-t: #338ced; --series-r: #e76624; --sidebar-w: 210px;
+}
+*, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: var(--bg);
+  color: var(--text); line-height: 1.65; }
+.header-bar { position: fixed; top: 0; left: 0; right: 0; height: 60px; z-index: 1000;
+  background: linear-gradient(135deg, #0F172A 0%, #1B3A5C 100%); border-bottom: 1px solid var(--border);
+  display: flex; align-items: center; }
+.header-content { width: 100%; padding: 0 24px 0 calc(var(--sidebar-w) + 24px);
+  display: flex; justify-content: space-between; align-items: center; gap: 16px; }
+.header-left { display: flex; align-items: baseline; gap: 12px; }
+.header-title { font-size: 20px; font-weight: 800; }
+.header-subtitle { font-size: 14px; font-weight: 700; color: var(--accent); }
+.header-right { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.chip { font-size: 13px; font-weight: 600; background: rgba(255,255,255,0.08); padding: 3px 12px; border-radius: 6px;
+  display: inline-flex; align-items: center; gap: 6px; }
+.vs { color: var(--text-sec); font-size: 12px; }
+.key { display: inline-block; width: 14px; height: 3px; border-radius: 2px; }
+.key-t { background: var(--series-t); } .key-r { background: var(--series-r); }
+.legend-html { display: flex; gap: 18px; justify-content: flex-end; font-size: 12px; color: var(--text); }
+.legend-html span { display: inline-flex; align-items: center; gap: 6px; }
+.sw { display: inline-block; width: 12px; height: 12px; border-radius: 3px; }
+.sw-t { background: var(--series-t); } .sw-r { background: var(--series-r); }
+.sidebar { position: fixed; top: 60px; left: 0; width: var(--sidebar-w); height: calc(100vh - 60px);
+  border-right: 1px solid var(--border); padding: 20px 0; overflow-y: auto; }
+.nav-label { font-size: 11px; font-weight: 800; color: var(--text-sec); letter-spacing: 1.5px; padding: 6px 20px; }
+.nav-item { display: block; padding: 7px 20px 7px 24px; font-size: 13px; color: var(--text-sec); text-decoration: none;
+  border-left: 3px solid transparent; }
+.nav-item:hover { color: var(--text); background: rgba(255,255,255,0.04); }
+.nav-item.active { color: var(--improve); border-left-color: var(--improve); background: rgba(52,211,153,0.05); }
+.nav-back { display: block; margin: 24px 20px 0; font-size: 12px; color: var(--text-sec); text-decoration: none; }
+.main { margin-left: var(--sidebar-w); padding: 88px 40px 64px; max-width: 1280px; }
+section { margin-bottom: 56px; scroll-margin-top: 80px; }
+h2 { font-size: 22px; font-weight: 800; margin-bottom: 14px; padding-bottom: 8px; border-bottom: 1px solid var(--border); }
+.lead { color: var(--text-sec); font-size: 14px; margin-bottom: 14px; }
+.card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 16px 18px; margin-bottom: 16px; }
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.grid2 .card { margin-bottom: 0; }
+.grid2 + .card { margin-top: 16px; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; margin-bottom: 16px; }
+.tile { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 16px 18px; }
+.tile-label { font-size: 12px; color: var(--text-sec); margin-bottom: 6px; }
+.tile-value { font-size: 30px; font-weight: 700; line-height: 1.2; }
+.tile-sub { font-size: 12px; color: var(--text-sec); margin-top: 6px; }
+.analysis { background: rgba(255,255,255,0.03); border-left: 3px solid var(--accent); border-radius: 0 8px 8px 0;
+  padding: 14px 18px; font-size: 14px; color: #CBD5E1; }
+.analysis b { color: var(--text); }
+.analysis ul { padding-left: 18px; } .analysis li { margin: 4px 0; }
+table.data { width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 8px; }
+table.data th { text-align: left; color: var(--text-sec); font-weight: 600; padding: 6px 10px; border-bottom: 1px solid rgba(255,255,255,0.12); }
+table.data td { padding: 5px 10px; border-bottom: 1px solid var(--border); }
+table.data td.num { text-align: right; font-variant-numeric: tabular-nums; }
+details.tbl { margin-top: 10px; }
+details.tbl summary { cursor: pointer; font-size: 13px; color: var(--text-sec); }
+details.tbl summary:hover { color: var(--text); }
+.tbl-cap { font-size: 12px; color: var(--text-sec); margin: 4px 0 12px; }
+.foot { margin-top: 40px; font-size: 12px; color: #64748B; }
+@media (max-width: 900px) {
+  .sidebar { display: none; } .main { margin-left: 0; padding: 80px 16px 48px; }
+  .header-content { padding: 0 16px; } .grid2 { grid-template-columns: 1fr; }
+}
+
+</style>
+</head>
+<body>
+
+<header class="header-bar">
+  <div class="header-content">
+    <div class="header-left">
+      <span class="header-title">Apex Core</span>
+      <span class="header-subtitle">하드웨어 비교 보고서</span>
+    </div>
+    <div class="header-right">
+      <span class="chip">v0.6.5.0</span>
+      <span class="chip chip-t"><i class="key key-t"></i>R9 9950X</span>
+      <span class="vs">vs</span>
+      <span class="chip chip-r"><i class="key key-r"></i>i7-14700</span>
+    </div>
+  </div>
+</header>
+<nav class="sidebar">
+  <div class="nav-label">SECTIONS</div>
+  <a href="#sec-summary" class="nav-item">요약</a>
+<a href="#sec-env" class="nav-item">테스트 환경</a>
+<a href="#sec-scaling" class="nav-item">Per-core 스케일링</a>
+<a href="#sec-diag" class="nav-item">확장 한계 분해</a>
+<a href="#sec-batch" class="nav-item">배치 워크로드</a>
+<a href="#sec-arch" class="nav-item">아키텍처 비교</a>
+<a href="#sec-affinity" class="nav-item">Affinity 효과</a>
+<a href="#sec-cross" class="nav-item">코어 간 통신</a>
+<a href="#sec-components" class="nav-item">컴포넌트 성능</a>
+<a href="#sec-conclusion" class="nav-item">결론</a>
+  <a href="../../" class="nav-back">← 벤치마크 허브</a>
+</nav>
+<main class="main">
+
+<section id="sec-summary">
+  <h2>요약</h2>
+  <div class="tiles"><div class="tile"><div class="tile-label">Per-core 확장률 · 16워커 (1워커 대비)</div><div class="tile-value">4.0×</div><div class="tile-sub">i7-14700 3.0× · 선형 16×</div></div><div class="tile"><div class="tile-label">Per-core 처리량 · 16워커</div><div class="tile-value">6.91M msg/s</div><div class="tile-sub">i7-14700 5.97M msg/s</div></div><div class="tile"><div class="tile-label">R9 9950X · 1,024개 묶음 Per-core 확장률 · 16워커</div><div class="tile-value">13.2×</div><div class="tile-sub">메시지당 post 4.0× · 선형 16×</div></div><div class="tile"><div class="tile-label">코어 간 왕복 지연 (affinity ON)</div><div class="tile-value">8.94 µs</div><div class="tile-sub">i7-14700 8.23 µs</div></div><div class="tile"><div class="tile-label">컴포넌트 속도 (i7-14700 대비, 기하평균)</div><div class="tile-value">1.26×</div><div class="tile-sub">121개 측정 항목</div></div></div>
+  <div class="analysis">균일 16코어인 R9 9950X에서 Per-core는 물리 코어 수까지 거의 선형으로 확장된다. post 하나에 메시지 1,024개를 담고 워커를 물리 코어에 고정하면 16워커에서 1워커의 13.2배(효율 83%)다. asio 없이 연산만 돌린 값(13.3배)과 같다.<br/><br/>메시지마다 post하는 기존 워크로드는 9950X에서도 8워커 4.6배, 16워커 4.0배로, i7-14700(8워커 3.7배, 16워커 3.0배)과 같은 모양으로 꺾인다. i7의 꺾임은 P/E 하이브리드 탓이 아니라 메시지마다 거치는 io_context post/run 경로 탓이다.</div>
+</section>
+
+<section id="sec-env">
+  <h2>테스트 환경</h2>
+  <div class="card"><table class="data"><thead><tr><th>항목</th><th>R9 9950X</th><th>i7-14700</th></tr></thead><tbody><tr><td>CPU</td><td>AMD Ryzen 9 9950X (Zen 5)</td><td>Intel Core i7-14700 (Raptor Lake Hybrid)</td></tr><tr><td>코어 구성</td><td>16C/32T (균일 코어, 2 CCD × 8코어)</td><td>20C/28T (8P+12E 하이브리드)</td></tr><tr><td>최대 부스트</td><td>5.7 GHz</td><td>P 5.4 / E 4.0 GHz</td></tr><tr><td>캐시</td><td>L1D 48 KB (per-core) / L2 1 MB (per-core) / L3 64 MB (CCD당 32 MB)</td><td>L1D 48 KB (per-core) / L2 2 MB (per-core) / L3 33 MB (shared)</td></tr><tr><td>메모리</td><td>32 GB DDR5-6000</td><td>64 GB</td></tr><tr><td>컴파일러</td><td>MSVC 19.44.35230, C++23</td><td>MSVC 19.44, C++23</td></tr><tr><td>OS</td><td>Windows 11 Pro (build 26200, VBS/HVCI 켜짐)</td><td>-</td></tr><tr><td>측정일</td><td>2026-12-04</td><td>2026-03-27</td></tr></tbody></table></div>
+  <div class="analysis">두 머신 모두 v0.6.5.0, Release, MSVC 19.44, Google Benchmark 1.9.4로 측정했다. 워커 수는 9950X가 1~32(논리 코어 수까지), i7은 기존 측정 지점인 1/2/3/4/8/16이다.<br/><br/>affinity ON은 워커를 물리 코어에 1:1로 고정한다. 9950X에서는 0~7번 워커가 CCD0, 8~15번이 CCD1에 놓이고, 16번 이상은 고정하지 않는다.<br/><br/>기존 워크로드(Stateful)는 워커마다 세션 1,000개짜리 맵과 io_context를 두고 메시지 5만 개를 하나씩 post한 뒤 run으로 처리한다. 맵 생성, 스레드 생성·join, 해제 시간까지 잰다. 배치 워크로드(Batched)는 post 하나에 메시지 1,024개를 담고, 준비를 마친 워커를 동시에 출발시켜 병렬 구간만 잰다. 세션 상태는 캐시 라인에 맞췄다.<br/><br/>9950X의 아키텍처 비교와 확장 진단은 배치 워크로드를 넣은 코드로 다시 쟀다(5회 반복 중앙값). 나머지는 이전 실행 값이다. Chrome·Steam을 켜 둔 채(유휴) 측정했고 VBS/HVCI가 켜져 있다.</div>
+</section>
+
+<section id="sec-scaling">
+  <h2>Per-core 스케일링</h2>
+  <p class="lead">각 워커가 자기 io_context와 세션 맵만 쓰는 shared-nothing 모델. 워커당 메시지 수가 같아서 이상적이면 처리량이 워커 수에 비례한다.</p>
+  <div class="card"><div id="chart-speedup" class="chart" style="height:440px"></div></div>
+  <div class="card"><div id="chart-throughput" class="chart" style="height:440px"></div>
+    <details class="tbl"><summary>표로 보기</summary><table data-mode="off" class="data"><thead><tr><th>CPU</th><th>워커</th><th>처리량 (M msg/s)</th><th>확장률</th><th>효율 (확장률/워커)</th></tr></thead><tbody><tr><td>R9 9950X</td><td class="num">1</td><td class="num">1.79</td><td class="num">1.00×</td><td class="num">100%</td></tr><tr><td>R9 9950X</td><td class="num">2</td><td class="num">2.85</td><td class="num">1.60×</td><td class="num">80%</td></tr><tr><td>R9 9950X</td><td class="num">3</td><td class="num">3.82</td><td class="num">2.14×</td><td class="num">71%</td></tr><tr><td>R9 9950X</td><td class="num">4</td><td class="num">4.91</td><td class="num">2.75×</td><td class="num">69%</td></tr><tr><td>R9 9950X</td><td class="num">6</td><td class="num">6.64</td><td class="num">3.72×</td><td class="num">62%</td></tr><tr><td>R9 9950X</td><td class="num">8</td><td class="num">8.01</td><td class="num">4.48×</td><td class="num">56%</td></tr><tr><td>R9 9950X</td><td class="num">12</td><td class="num">8.89</td><td class="num">4.97×</td><td class="num">41%</td></tr><tr><td>R9 9950X</td><td class="num">16</td><td class="num">6.95</td><td class="num">3.89×</td><td class="num">24%</td></tr><tr><td>R9 9950X</td><td class="num">24</td><td class="num">5.74</td><td class="num">3.21×</td><td class="num">13%</td></tr><tr><td>R9 9950X</td><td class="num">32</td><td class="num">5.06</td><td class="num">2.83×</td><td class="num">9%</td></tr><tr><td>i7-14700</td><td class="num">1</td><td class="num">1.93</td><td class="num">1.00×</td><td class="num">100%</td></tr><tr><td>i7-14700</td><td class="num">2</td><td class="num">3.34</td><td class="num">1.73×</td><td class="num">87%</td></tr><tr><td>i7-14700</td><td class="num">3</td><td class="num">4.42</td><td class="num">2.29×</td><td class="num">76%</td></tr><tr><td>i7-14700</td><td class="num">4</td><td class="num">5.56</td><td class="num">2.89×</td><td class="num">72%</td></tr><tr><td>i7-14700</td><td class="num">8</td><td class="num">7.01</td><td class="num">3.64×</td><td class="num">45%</td></tr><tr><td>i7-14700</td><td class="num">16</td><td class="num">5.87</td><td class="num">3.05×</td><td class="num">19%</td></tr></tbody></table><p class="tbl-cap">affinity OFF</p><table class="data"><thead><tr><th>CPU</th><th>워커</th><th>처리량 (M msg/s)</th><th>확장률</th><th>효율 (확장률/워커)</th></tr></thead><tbody><tr><td>R9 9950X</td><td class="num">1</td><td class="num">1.75</td><td class="num">1.00×</td><td class="num">100%</td></tr><tr><td>R9 9950X</td><td class="num">2</td><td class="num">3.13</td><td class="num">1.79×</td><td class="num">89%</td></tr><tr><td>R9 9950X</td><td class="num">3</td><td class="num">4.17</td><td class="num">2.38×</td><td class="num">79%</td></tr><tr><td>R9 9950X</td><td class="num">4</td><td class="num">5.40</td><td class="num">3.08×</td><td class="num">77%</td></tr><tr><td>R9 9950X</td><td class="num">6</td><td class="num">6.98</td><td class="num">3.99×</td><td class="num">67%</td></tr><tr><td>R9 9950X</td><td class="num">8</td><td class="num">8.05</td><td class="num">4.60×</td><td class="num">58%</td></tr><tr><td>R9 9950X</td><td class="num">12</td><td class="num">6.61</td><td class="num">3.78×</td><td class="num">31%</td></tr><tr><td>R9 9950X</td><td class="num">16</td><td class="num">6.91</td><td class="num">3.95×</td><td class="num">25%</td></tr><tr><td>R9 9950X</td><td class="num">24</td><td class="num">5.50</td><td class="num">3.15×</td><td class="num">13%</td></tr><tr><td>R9 9950X</td><td class="num">32</td><td class="num">4.88</td><td class="num">2.79×</td><td class="num">9%</td></tr><tr><td>i7-14700</td><td class="num">1</td><td class="num">1.97</td><td class="num">1.00×</td><td class="num">100%</td></tr><tr><td>i7-14700</td><td class="num">2</td><td class="num">3.33</td><td class="num">1.69×</td><td class="num">85%</td></tr><tr><td>i7-14700</td><td class="num">3</td><td class="num">4.50</td><td class="num">2.28×</td><td class="num">76%</td></tr><tr><td>i7-14700</td><td class="num">4</td><td class="num">5.30</td><td class="num">2.69×</td><td class="num">67%</td></tr><tr><td>i7-14700</td><td class="num">8</td><td class="num">7.34</td><td class="num">3.72×</td><td class="num">47%</td></tr><tr><td>i7-14700</td><td class="num">16</td><td class="num">5.97</td><td class="num">3.03×</td><td class="num">19%</td></tr></tbody></table><p class="tbl-cap">affinity ON</p></details>
+  </div>
+  <div class="analysis">메시지마다 post하는 워크로드에서 9950X Per-core는 1워커 1.79M msg/s로 시작해 12워커 8.89M(5.0배)에서 정점을 찍고, 16워커 3.9배, 32워커 2.8배로 내려간다(affinity OFF). 효율(배수 ÷ 워커 수)은 4워커 69%, 8워커 56%, 16워커 24%다.<br/><br/>i7은 8워커 3.6배(45%), 16워커 3.0배(19%)다. 9950X가 모든 지점에서 조금 높지만 곡선 모양은 같다. 1워커 절대값은 i7이 높다(1.93M vs 1.79M).</div>
+</section>
+
+<section id="sec-diag">
+  <h2>확장 한계 분해</h2>
+  <p class="lead">R9 9950X 전용 진단. 같은 Per-core 워크로드를 측정 범위와 묶음 크기를 바꿔 다시 잰다.
+  <b>병렬 구간</b>: 준비를 마친 워커를 동시에 출발시켜 마지막 워커가 끝날 때까지. 메시지마다 post.
+  <b>64개·1,024개 묶음</b>: 같은 측정에서 post 하나에 메시지 64개·1,024개 (1,024는 CoreEngine drain 한도).
+  <b>연산만</b>: asio 없이 세션 조회와 상태 갱신만. 표의 <b>전체</b>는 위 Per-core 차트 값(하네스 포함)이다.</p>
+  <div class="card"><div id="chart-diag" class="chart" style="height:440px"></div>
+    <details class="tbl"><summary>표로 보기</summary><table class="data"><thead><tr><th>affinity</th><th>워커</th><th>전체</th><th>병렬 구간</th><th>64개 묶음</th><th>1,024개 묶음</th><th>연산만</th></tr></thead><tbody><tr><td>OFF</td><td class="num">1</td><td class="num">1.79 (1.00×)</td><td class="num">1.76 (1.00×)</td><td class="num">109.32 (1.00×)</td><td class="num">185.63 (1.00×)</td><td class="num">211.47 (1.00×)</td></tr><tr><td>OFF</td><td class="num">2</td><td class="num">2.85 (1.60×)</td><td class="num">2.94 (1.67×)</td><td class="num">200.29 (1.83×)</td><td class="num">329.05 (1.77×)</td><td class="num">376.79 (1.78×)</td></tr><tr><td>OFF</td><td class="num">3</td><td class="num">3.82 (2.14×)</td><td class="num">3.90 (2.22×)</td><td class="num">204.31 (1.87×)</td><td class="num">320.56 (1.73×)</td><td class="num">342.28 (1.62×)</td></tr><tr><td>OFF</td><td class="num">4</td><td class="num">4.91 (2.75×)</td><td class="num">4.90 (2.78×)</td><td class="num">258.17 (2.36×)</td><td class="num">416.46 (2.24×)</td><td class="num">450.16 (2.13×)</td></tr><tr><td>OFF</td><td class="num">6</td><td class="num">6.64 (3.72×)</td><td class="num">6.57 (3.73×)</td><td class="num">363.03 (3.32×)</td><td class="num">593.42 (3.20×)</td><td class="num">645.83 (3.05×)</td></tr><tr><td>OFF</td><td class="num">8</td><td class="num">8.01 (4.48×)</td><td class="num">8.08 (4.59×)</td><td class="num">467.85 (4.28×)</td><td class="num">783.37 (4.22×)</td><td class="num">849.62 (4.02×)</td></tr><tr><td>OFF</td><td class="num">12</td><td class="num">8.89 (4.97×)</td><td class="num">8.95 (5.08×)</td><td class="num">665.86 (6.09×)</td><td class="num">1157.75 (6.24×)</td><td class="num">1255.33 (5.94×)</td></tr><tr><td>OFF</td><td class="num">16</td><td class="num">6.95 (3.89×)</td><td class="num">6.94 (3.94×)</td><td class="num">755.44 (6.91×)</td><td class="num">1515.35 (8.16×)</td><td class="num">1625.74 (7.69×)</td></tr><tr><td>OFF</td><td class="num">24</td><td class="num">5.74 (3.21×)</td><td class="num">5.78 (3.28×)</td><td class="num">837.34 (7.66×)</td><td class="num">2162.16 (11.65×)</td><td class="num">2323.34 (10.99×)</td></tr><tr><td>OFF</td><td class="num">32</td><td class="num">5.06 (2.83×)</td><td class="num">5.21 (2.96×)</td><td class="num">966.27 (8.84×)</td><td class="num">2703.67 (14.56×)</td><td class="num">2898.10 (13.70×)</td></tr><tr><td>ON</td><td class="num">1</td><td class="num">1.75 (1.00×)</td><td class="num">1.83 (1.00×)</td><td class="num">108.15 (1.00×)</td><td class="num">182.26 (1.00×)</td><td class="num">207.80 (1.00×)</td></tr><tr><td>ON</td><td class="num">2</td><td class="num">3.13 (1.79×)</td><td class="num">3.22 (1.76×)</td><td class="num">205.35 (1.90×)</td><td class="num">365.25 (2.00×)</td><td class="num">411.68 (1.98×)</td></tr><tr><td>ON</td><td class="num">3</td><td class="num">4.17 (2.38×)</td><td class="num">4.31 (2.36×)</td><td class="num">293.60 (2.71×)</td><td class="num">538.14 (2.95×)</td><td class="num">610.07 (2.94×)</td></tr><tr><td>ON</td><td class="num">4</td><td class="num">5.40 (3.08×)</td><td class="num">5.46 (2.99×)</td><td class="num">374.80 (3.47×)</td><td class="num">717.86 (3.94×)</td><td class="num">815.99 (3.93×)</td></tr><tr><td>ON</td><td class="num">6</td><td class="num">6.98 (3.99×)</td><td class="num">7.01 (3.84×)</td><td class="num">525.88 (4.86×)</td><td class="num">1059.68 (5.81×)</td><td class="num">1199.58 (5.77×)</td></tr><tr><td>ON</td><td class="num">8</td><td class="num">8.05 (4.60×)</td><td class="num">8.04 (4.40×)</td><td class="num">653.59 (6.04×)</td><td class="num">1385.33 (7.60×)</td><td class="num">1568.81 (7.55×)</td></tr><tr><td>ON</td><td class="num">12</td><td class="num">6.61 (3.78×)</td><td class="num">6.61 (3.62×)</td><td class="num">657.42 (6.08×)</td><td class="num">1898.00 (10.41×)</td><td class="num">2145.15 (10.32×)</td></tr><tr><td>ON</td><td class="num">16</td><td class="num">6.91 (3.95×)</td><td class="num">7.06 (3.86×)</td><td class="num">772.79 (7.15×)</td><td class="num">2411.95 (13.23×)</td><td class="num">2761.17 (13.29×)</td></tr><tr><td>ON</td><td class="num">24</td><td class="num">5.50 (3.15×)</td><td class="num">6.31 (3.45×)</td><td class="num">819.08 (7.57×)</td><td class="num">1698.69 (9.32×)</td><td class="num">2307.01 (11.10×)</td></tr><tr><td>ON</td><td class="num">32</td><td class="num">4.88 (2.79×)</td><td class="num">5.12 (2.80×)</td><td class="num">917.94 (8.49×)</td><td class="num">2267.03 (12.44×)</td><td class="num">2792.89 (13.44×)</td></tr></tbody></table><p class="tbl-cap">M msg/s (1워커 대비 배수)</p></details>
+  </div>
+  <div class="analysis">같은 Per-core 워크로드를 측정 범위와 묶음 크기를 바꿔 쟀다. affinity ON, 16워커 기준:<br/>• 메시지마다 post, 전체 4.0배 / 병렬 구간만 3.9배. 둘이 같으니 맵 준비·스레드 기동·해제 같은 직렬 구간은 원인이 아니다.<br/>• 64개 묶음 7.1배<br/>• 1,024개 묶음 13.2배<br/>• 연산만(asio 없음) 13.3배<br/><br/>묶음이 클수록 확장이 살아나고, 1,024개에서 연산만 잰 값과 같아진다. 1워커 메시지당 비용은 메시지마다 post할 때 547ns, 1,024개 묶음에서 5.5ns이고, 그중 연산이 4.8ns다. Windows의 io_context는 IOCP 위에서 돌아서 post마다 PostQueuedCompletionStatus, 핸들러마다 GetQueuedCompletionStatus를 부른다. 이 경로의 비용이 메시지마다 붙고, 워커가 늘면 워커당 처리량도 떨어진다.<br/><br/>연산만 돌려도 16워커는 16배가 아니라 13.3배다. 4워커에서 16워커로 가며 코어 성능 카운터가 126%에서 117%로 7% 내려가므로, 남은 차이의 일부는 전 코어 부하의 클럭 하락이다.</div>
+</section>
+
+<section id="sec-batch">
+  <h2>배치 워크로드</h2>
+  <p class="lead">R9 9950X 전용. post 하나에 메시지 1,024개를 담고, 준비를 마친 워커를 동시에 출발시켜 병렬 구간만 잰다.
+  세 아키텍처 모두 같은 방식이고 세션 상태는 캐시 라인에 맞췄다. Shared는 io_context 하나를 모든 워커가 함께 돌린다.</p>
+  <div class="card"><div id="chart-batch" class="chart" style="height:440px"></div>
+    <details class="tbl"><summary>표로 보기</summary><table class="data"><thead><tr><th>affinity</th><th>워커</th><th>Per-core (M msg/s)</th><th>Per-core 확장률</th><th>Shared (64-shard)</th><th>Shared (lock-free)</th><th>Per-core ÷ Shared</th></tr></thead><tbody><tr><td>OFF</td><td class="num">1</td><td class="num">185.63</td><td class="num">1.00×</td><td class="num">68.90</td><td class="num">70.56</td><td class="num">2.69×</td></tr><tr><td>OFF</td><td class="num">2</td><td class="num">329.05</td><td class="num">1.77×</td><td class="num">90.89</td><td class="num">68.52</td><td class="num">3.62×</td></tr><tr><td>OFF</td><td class="num">3</td><td class="num">320.56</td><td class="num">1.73×</td><td class="num">101.38</td><td class="num">118.40</td><td class="num">3.16×</td></tr><tr><td>OFF</td><td class="num">4</td><td class="num">416.46</td><td class="num">2.24×</td><td class="num">118.55</td><td class="num">149.95</td><td class="num">3.51×</td></tr><tr><td>OFF</td><td class="num">6</td><td class="num">593.42</td><td class="num">3.20×</td><td class="num">155.67</td><td class="num">204.59</td><td class="num">3.81×</td></tr><tr><td>OFF</td><td class="num">8</td><td class="num">783.37</td><td class="num">4.22×</td><td class="num">180.48</td><td class="num">275.40</td><td class="num">4.34×</td></tr><tr><td>OFF</td><td class="num">12</td><td class="num">1157.75</td><td class="num">6.24×</td><td class="num">208.67</td><td class="num">366.45</td><td class="num">5.55×</td></tr><tr><td>OFF</td><td class="num">16</td><td class="num">1515.35</td><td class="num">8.16×</td><td class="num">176.24</td><td class="num">345.34</td><td class="num">8.60×</td></tr><tr><td>OFF</td><td class="num">24</td><td class="num">2162.16</td><td class="num">11.65×</td><td class="num">116.92</td><td class="num">314.42</td><td class="num">18.49×</td></tr><tr><td>OFF</td><td class="num">32</td><td class="num">2703.67</td><td class="num">14.56×</td><td class="num">119.94</td><td class="num">367.26</td><td class="num">22.54×</td></tr><tr><td>ON</td><td class="num">1</td><td class="num">182.26</td><td class="num">1.00×</td><td class="num">67.06</td><td class="num">68.64</td><td class="num">2.72×</td></tr><tr><td>ON</td><td class="num">2</td><td class="num">365.25</td><td class="num">2.00×</td><td class="num">123.64</td><td class="num">64.90</td><td class="num">2.95×</td></tr><tr><td>ON</td><td class="num">3</td><td class="num">538.14</td><td class="num">2.95×</td><td class="num">151.22</td><td class="num">72.34</td><td class="num">3.56×</td></tr><tr><td>ON</td><td class="num">4</td><td class="num">717.86</td><td class="num">3.94×</td><td class="num">162.26</td><td class="num">103.12</td><td class="num">4.42×</td></tr><tr><td>ON</td><td class="num">6</td><td class="num">1059.68</td><td class="num">5.81×</td><td class="num">185.20</td><td class="num">129.16</td><td class="num">5.72×</td></tr><tr><td>ON</td><td class="num">8</td><td class="num">1385.33</td><td class="num">7.60×</td><td class="num">198.11</td><td class="num">187.17</td><td class="num">6.99×</td></tr><tr><td>ON</td><td class="num">12</td><td class="num">1898.00</td><td class="num">10.41×</td><td class="num">88.52</td><td class="num">164.13</td><td class="num">21.44×</td></tr><tr><td>ON</td><td class="num">16</td><td class="num">2411.95</td><td class="num">13.23×</td><td class="num">93.23</td><td class="num">261.85</td><td class="num">25.87×</td></tr><tr><td>ON</td><td class="num">24</td><td class="num">1698.69</td><td class="num">9.32×</td><td class="num">111.93</td><td class="num">339.53</td><td class="num">15.18×</td></tr><tr><td>ON</td><td class="num">32</td><td class="num">2267.03</td><td class="num">12.44×</td><td class="num">117.98</td><td class="num">346.56</td><td class="num">19.21×</td></tr></tbody></table></details>
+  </div>
+  <div class="analysis">1,024개 묶음에서 Per-core는 affinity ON 기준 2워커 2.0배, 8워커 7.6배, 16워커 13.2배(2.41G msg/s)로 물리 코어 수까지 거의 선형이다. 물리 코어를 넘는 24·32워커는 고정되지 않은 워커가 SMT 형제와 코어를 나눠 써서 9.3배, 12.4배다.<br/><br/>Shared(io_context 하나 + mutex 64샤드)는 8워커 198M msg/s(3.0배)가 최대다. 워커가 CCD 두 개에 걸치는 12워커부터 89M으로 절반 아래로 떨어진다. LockFree(concurrent_flat_map)는 들쭉날쭉하게 올라 32워커 347M(5.0배)이다. 16워커에서 Per-core는 Shared의 25.9배, LockFree의 9.2배다. 메시지마다 post할 때(4.9배)보다 격차가 훨씬 크다. post 비용을 덜어 내면 Per-core는 연산 속도로 확장하지만, 공유 구조에는 io_context 하나와 세션 잠금을 함께 쓰는 비용이 남는다.<br/><br/>affinity OFF는 이번 실행에서 Per-core 16워커 8.2배다. 아래 Affinity 효과 참고.</div>
+</section>
+
+<section id="sec-arch">
+  <h2>아키텍처 비교</h2>
+  <p class="lead">같은 상태 기반 워크로드를 Per-core(코어별 io_context), Shared(단일 io_context + 64-shard mutex), Shared lock-free(단일 io_context + concurrent_flat_map)로 처리.</p>
+  <div class="card"><div id="chart-arch" class="chart" style="height:440px"></div>
+    <details class="tbl"><summary>표로 보기</summary><table class="data"><thead><tr><th>CPU</th><th>affinity</th><th>워커</th><th>Per-core</th><th>Shared (64-shard)</th><th>Shared (lock-free)</th><th>Per-core ÷ Shared</th></tr></thead><tbody><tr><td>R9 9950X</td><td>OFF</td><td class="num">1</td><td class="num">1.79</td><td class="num">1.96</td><td class="num">1.99</td><td class="num">0.91×</td></tr><tr><td>R9 9950X</td><td>OFF</td><td class="num">2</td><td class="num">2.85</td><td class="num">2.03</td><td class="num">2.14</td><td class="num">1.40×</td></tr><tr><td>R9 9950X</td><td>OFF</td><td class="num">3</td><td class="num">3.82</td><td class="num">2.11</td><td class="num">2.14</td><td class="num">1.81×</td></tr><tr><td>R9 9950X</td><td>OFF</td><td class="num">4</td><td class="num">4.91</td><td class="num">2.19</td><td class="num">2.22</td><td class="num">2.25×</td></tr><tr><td>R9 9950X</td><td>OFF</td><td class="num">6</td><td class="num">6.64</td><td class="num">2.21</td><td class="num">2.23</td><td class="num">3.01×</td></tr><tr><td>R9 9950X</td><td>OFF</td><td class="num">8</td><td class="num">8.01</td><td class="num">2.02</td><td class="num">2.05</td><td class="num">3.97×</td></tr><tr><td>R9 9950X</td><td>OFF</td><td class="num">12</td><td class="num">8.89</td><td class="num">1.75</td><td class="num">1.76</td><td class="num">5.07×</td></tr><tr><td>R9 9950X</td><td>OFF</td><td class="num">16</td><td class="num">6.95</td><td class="num">1.39</td><td class="num">1.34</td><td class="num">5.02×</td></tr><tr><td>R9 9950X</td><td>OFF</td><td class="num">24</td><td class="num">5.74</td><td class="num">1.24</td><td class="num">1.26</td><td class="num">4.62×</td></tr><tr><td>R9 9950X</td><td>OFF</td><td class="num">32</td><td class="num">5.06</td><td class="num">1.06</td><td class="num">1.06</td><td class="num">4.76×</td></tr><tr><td>R9 9950X</td><td>ON</td><td class="num">1</td><td class="num">1.75</td><td class="num">1.93</td><td class="num">1.95</td><td class="num">0.91×</td></tr><tr><td>R9 9950X</td><td>ON</td><td class="num">2</td><td class="num">3.13</td><td class="num">2.07</td><td class="num">2.11</td><td class="num">1.51×</td></tr><tr><td>R9 9950X</td><td>ON</td><td class="num">3</td><td class="num">4.17</td><td class="num">2.15</td><td class="num">2.19</td><td class="num">1.94×</td></tr><tr><td>R9 9950X</td><td>ON</td><td class="num">4</td><td class="num">5.40</td><td class="num">2.22</td><td class="num">2.20</td><td class="num">2.43×</td></tr><tr><td>R9 9950X</td><td>ON</td><td class="num">6</td><td class="num">6.98</td><td class="num">2.20</td><td class="num">2.19</td><td class="num">3.17×</td></tr><tr><td>R9 9950X</td><td>ON</td><td class="num">8</td><td class="num">8.05</td><td class="num">1.99</td><td class="num">1.99</td><td class="num">4.05×</td></tr><tr><td>R9 9950X</td><td>ON</td><td class="num">12</td><td class="num">6.61</td><td class="num">1.52</td><td class="num">1.53</td><td class="num">4.34×</td></tr><tr><td>R9 9950X</td><td>ON</td><td class="num">16</td><td class="num">6.91</td><td class="num">1.41</td><td class="num">1.41</td><td class="num">4.92×</td></tr><tr><td>R9 9950X</td><td>ON</td><td class="num">24</td><td class="num">5.50</td><td class="num">1.25</td><td class="num">1.27</td><td class="num">4.39×</td></tr><tr><td>R9 9950X</td><td>ON</td><td class="num">32</td><td class="num">4.88</td><td class="num">1.05</td><td class="num">1.06</td><td class="num">4.64×</td></tr><tr><td>i7-14700</td><td>OFF</td><td class="num">1</td><td class="num">1.93</td><td class="num">2.00</td><td class="num">1.99</td><td class="num">0.96×</td></tr><tr><td>i7-14700</td><td>OFF</td><td class="num">2</td><td class="num">3.34</td><td class="num">1.92</td><td class="num">1.92</td><td class="num">1.74×</td></tr><tr><td>i7-14700</td><td>OFF</td><td class="num">3</td><td class="num">4.42</td><td class="num">2.04</td><td class="num">2.20</td><td class="num">2.17×</td></tr><tr><td>i7-14700</td><td>OFF</td><td class="num">4</td><td class="num">5.56</td><td class="num">2.28</td><td class="num">2.38</td><td class="num">2.44×</td></tr><tr><td>i7-14700</td><td>OFF</td><td class="num">8</td><td class="num">7.01</td><td class="num">1.95</td><td class="num">1.86</td><td class="num">3.60×</td></tr><tr><td>i7-14700</td><td>OFF</td><td class="num">16</td><td class="num">5.87</td><td class="num">1.40</td><td class="num">1.31</td><td class="num">4.18×</td></tr><tr><td>i7-14700</td><td>ON</td><td class="num">1</td><td class="num">1.97</td><td class="num">2.01</td><td class="num">2.09</td><td class="num">0.98×</td></tr><tr><td>i7-14700</td><td>ON</td><td class="num">2</td><td class="num">3.33</td><td class="num">1.83</td><td class="num">1.77</td><td class="num">1.82×</td></tr><tr><td>i7-14700</td><td>ON</td><td class="num">3</td><td class="num">4.50</td><td class="num">2.10</td><td class="num">2.14</td><td class="num">2.14×</td></tr><tr><td>i7-14700</td><td>ON</td><td class="num">4</td><td class="num">5.30</td><td class="num">2.36</td><td class="num">2.34</td><td class="num">2.24×</td></tr><tr><td>i7-14700</td><td>ON</td><td class="num">8</td><td class="num">7.34</td><td class="num">2.05</td><td class="num">2.07</td><td class="num">3.58×</td></tr><tr><td>i7-14700</td><td>ON</td><td class="num">16</td><td class="num">5.97</td><td class="num">1.36</td><td class="num">1.43</td><td class="num">4.39×</td></tr></tbody></table></details>
+  </div>
+  <div class="analysis">메시지마다 post할 때 Shared(mutex 64샤드)와 LockFree(concurrent_flat_map)는 4~6워커 2.2M msg/s에서 멈춘다. 그 뒤로는 워커를 늘릴수록 떨어져 32워커에서 1.06M이다.<br/><br/>Per-core와의 격차는 8워커 3.9~4.1배, 16워커 4.9~5.2배다. i7(16워커 4.2~4.5배)과 비슷하다. 1,024개 묶음에서는 16워커 9.2~25.9배로 벌어진다.</div>
+</section>
+
+<section id="sec-affinity">
+  <h2>Affinity 효과</h2>
+  <p class="lead">--affinity=on: 워커를 물리 코어에 1:1 고정 (물리 코어 수를 넘는 워커는 고정하지 않음).</p>
+  <div class="card"><div id="chart-affinity" class="chart" style="height:400px"></div>
+    <details class="tbl"><summary>표로 보기</summary><table class="data"><thead><tr><th>CPU</th><th>워커</th><th>OFF (M msg/s)</th><th>ON (M msg/s)</th><th>ON 변화</th></tr></thead><tbody><tr><td>R9 9950X</td><td class="num">1</td><td class="num">1.79</td><td class="num">1.75</td><td class="num">-2.1%</td></tr><tr><td>R9 9950X</td><td class="num">2</td><td class="num">2.85</td><td class="num">3.13</td><td class="num">+9.7%</td></tr><tr><td>R9 9950X</td><td class="num">3</td><td class="num">3.82</td><td class="num">4.17</td><td class="num">+9.2%</td></tr><tr><td>R9 9950X</td><td class="num">4</td><td class="num">4.91</td><td class="num">5.40</td><td class="num">+9.9%</td></tr><tr><td>R9 9950X</td><td class="num">6</td><td class="num">6.64</td><td class="num">6.98</td><td class="num">+5.1%</td></tr><tr><td>R9 9950X</td><td class="num">8</td><td class="num">8.01</td><td class="num">8.05</td><td class="num">+0.6%</td></tr><tr><td>R9 9950X</td><td class="num">12</td><td class="num">8.89</td><td class="num">6.61</td><td class="num">-25.6%</td></tr><tr><td>R9 9950X</td><td class="num">16</td><td class="num">6.95</td><td class="num">6.91</td><td class="num">-0.5%</td></tr><tr><td>R9 9950X</td><td class="num">24</td><td class="num">5.74</td><td class="num">5.50</td><td class="num">-4.1%</td></tr><tr><td>R9 9950X</td><td class="num">32</td><td class="num">5.06</td><td class="num">4.88</td><td class="num">-3.5%</td></tr><tr><td>i7-14700</td><td class="num">1</td><td class="num">1.93</td><td class="num">1.97</td><td class="num">+2.3%</td></tr><tr><td>i7-14700</td><td class="num">2</td><td class="num">3.34</td><td class="num">3.33</td><td class="num">-0.2%</td></tr><tr><td>i7-14700</td><td class="num">3</td><td class="num">4.42</td><td class="num">4.50</td><td class="num">+1.7%</td></tr><tr><td>i7-14700</td><td class="num">4</td><td class="num">5.56</td><td class="num">5.30</td><td class="num">-4.7%</td></tr><tr><td>i7-14700</td><td class="num">8</td><td class="num">7.01</td><td class="num">7.34</td><td class="num">+4.7%</td></tr><tr><td>i7-14700</td><td class="num">16</td><td class="num">5.87</td><td class="num">5.97</td><td class="num">+1.7%</td></tr></tbody></table></details>
+  </div>
+  <div class="analysis">위 차트는 메시지마다 post하는 워크로드다. 9950X에서 ON은 2~4워커 +10% 안팎, 12워커 -26%로 방향이 일정하지 않다. 12워커 ON은 CCD0에 8개, CCD1에 4개가 놓이는 배치인데, OFF보다 느린 이유는 이번 측정으로 가리지 못했다. i7은 ±5% 안이다.<br/><br/>1,024개 묶음에서는 차이가 훨씬 크다. Per-core 16워커가 ON 13.2배, OFF 8.2배다. 이번 OFF 실행에서는 Windows가 워커 둘을 한 물리 코어의 두 논리 코어(SMT 형제)에 놓았다. 논리 코어 사용률을 보면 OFF는 짝수·홀수 코어가 같은 수로 바빴고, ON은 16워커까지 짝수 코어만 바빴다. 그래서 OFF는 3워커부터 워커당 처리량이 절반이다. 같은 날 다른 OFF 실행에서는 연산만 12워커 9.8배까지 올라, OFF 값은 OS 배치에 따라 크게 달라진다.<br/><br/>코어 간 왕복은 ON에서 오히려 느려졌다(6.2µs → 8.9µs). i7은 OFF·ON 모두 8.2µs다.</div>
+</section>
+
+<section id="sec-cross">
+  <h2>코어 간 통신</h2>
+  <div class="grid2">
+    <div class="card"><div id="chart-rtt" class="chart" style="height:360px"></div></div>
+    <div class="card"><div id="chart-post" class="chart" style="height:360px"></div></div>
+  </div>
+  <div class="card"><details class="tbl"><summary>표로 보기</summary><table class="data"><thead><tr><th>CPU</th><th>affinity</th><th>왕복 지연 (RTT)</th><th>Post 처리량 (M msg/s)</th></tr></thead><tbody><tr><td>R9 9950X</td><td>OFF</td><td class="num">6.17 µs</td><td class="num">3.50</td></tr><tr><td>R9 9950X</td><td>ON</td><td class="num">8.94 µs</td><td class="num">3.44</td></tr><tr><td>i7-14700</td><td>OFF</td><td class="num">8.22 µs</td><td class="num">2.88</td></tr><tr><td>i7-14700</td><td>ON</td><td class="num">8.23 µs</td><td class="num">2.82</td></tr></tbody></table></details></div>
+  <div class="analysis">SPSC 메시를 거치는 post 처리량은 9950X 3.50M msg/s, i7 2.88M msg/s로 9950X가 1.2배 높다(affinity OFF). 왕복 지연은 9950X 6.2µs, i7 8.2µs다.<br/><br/>왕복은 매번 상대 코어의 io_context를 깨워야 해서, 처리량 기준 메시지당 비용(285ns)보다 20배 이상 길다.</div>
+</section>
+
+<section id="sec-components">
+  <h2>컴포넌트 성능</h2>
+  <p class="lead">같은 이름의 측정끼리 실행 시간 비율(i7-14700 시간 ÷ R9 9950X 시간). 1보다 크면 R9 9950X가 빠르다. 컴포넌트별 기하평균.</p>
+  <div class="card">
+    <div class="legend-html"><span><i class="sw sw-t"></i>R9 9950X 우세</span><span><i class="sw sw-r"></i>i7-14700 우세</span></div>
+    <div id="chart-components" class="chart" style="height:480px"></div>
+    <details class="tbl"><summary>표로 보기</summary><table class="data"><thead><tr><th>컴포넌트</th><th>측정 항목</th><th>i7-14700</th><th>R9 9950X</th><th>R9 9950X 속도 배수</th></tr></thead><tbody><tr><td>SPSC Queue</td><td>BM_SpscQueue_Throughput/1024</td><td class="num">3.38 ns</td><td class="num">2.20 ns</td><td class="num">1.54×</td></tr><tr><td>SPSC Queue</td><td>BM_SpscQueue_Throughput/4096</td><td class="num">3.35 ns</td><td class="num">2.20 ns</td><td class="num">1.53×</td></tr><tr><td>SPSC Queue</td><td>BM_SpscQueue_Throughput/32768</td><td class="num">3.37 ns</td><td class="num">2.20 ns</td><td class="num">1.54×</td></tr><tr><td>SPSC Queue</td><td>BM_SpscQueue_Throughput/65536</td><td class="num">3.46 ns</td><td class="num">2.22 ns</td><td class="num">1.56×</td></tr><tr><td>SPSC Queue</td><td>BM_SpscQueue_Latency</td><td class="num">1.90 ns</td><td class="num">1.71 ns</td><td class="num">1.11×</td></tr><tr><td>SPSC Queue</td><td>BM_SpscQueue_Backpressure</td><td class="num">1.52 ns</td><td class="num">0.91 ns</td><td class="num">1.68×</td></tr><tr><td>SPSC Queue</td><td>BM_SpscQueue_ConcurrentThroughput/repeats:5</td><td class="num">13.26 ns</td><td class="num">8.85 ns</td><td class="num">1.50×</td></tr><tr><td>MPSC Queue</td><td>BM_MpscQueue_1P1C/1024</td><td class="num">6.49 ns</td><td class="num">5.27 ns</td><td class="num">1.23×</td></tr><tr><td>MPSC Queue</td><td>BM_MpscQueue_1P1C/4096</td><td class="num">6.55 ns</td><td class="num">5.27 ns</td><td class="num">1.24×</td></tr><tr><td>MPSC Queue</td><td>BM_MpscQueue_1P1C/32768</td><td class="num">6.78 ns</td><td class="num">5.27 ns</td><td class="num">1.29×</td></tr><tr><td>MPSC Queue</td><td>BM_MpscQueue_1P1C/65536</td><td class="num">6.60 ns</td><td class="num">5.28 ns</td><td class="num">1.25×</td></tr><tr><td>MPSC Queue</td><td>BM_MpscQueue_Backpressure</td><td class="num">1.50 ns</td><td class="num">0.92 ns</td><td class="num">1.63×</td></tr><tr><td>MPSC Queue</td><td>BM_MpscQueue_2P1C/repeats:5</td><td class="num">62.73 ns</td><td class="num">34.08 ns</td><td class="num">1.84×</td></tr><tr><td>Allocators</td><td>BM_SlabAllocator_AllocDealloc/64</td><td class="num">3.48 ns</td><td class="num">3.07 ns</td><td class="num">1.13×</td></tr><tr><td>Allocators</td><td>BM_SlabAllocator_AllocDealloc/256</td><td class="num">3.51 ns</td><td class="num">3.08 ns</td><td class="num">1.14×</td></tr><tr><td>Allocators</td><td>BM_SlabAllocator_AllocDealloc/1024</td><td class="num">3.50 ns</td><td class="num">3.10 ns</td><td class="num">1.13×</td></tr><tr><td>Allocators</td><td>BM_Malloc_AllocFree/64</td><td class="num">23.20 ns</td><td class="num">19.17 ns</td><td class="num">1.21×</td></tr><tr><td>Allocators</td><td>BM_Malloc_AllocFree/256</td><td class="num">21.24 ns</td><td class="num">19.11 ns</td><td class="num">1.11×</td></tr><tr><td>Allocators</td><td>BM_Malloc_AllocFree/1024</td><td class="num">20.89 ns</td><td class="num">19.03 ns</td><td class="num">1.10×</td></tr><tr><td>Allocators</td><td>BM_MakeShared_AllocDealloc</td><td class="num">32.13 ns</td><td class="num">32.07 ns</td><td class="num">1.00×</td></tr><tr><td>Allocators</td><td>BM_BumpAllocator_Alloc/64/16384</td><td class="num">3.35 ns</td><td class="num">3.07 ns</td><td class="num">1.09×</td></tr><tr><td>Allocators</td><td>BM_BumpAllocator_Alloc/64/65536</td><td class="num">3.41 ns</td><td class="num">3.05 ns</td><td class="num">1.12×</td></tr><tr><td>Allocators</td><td>BM_BumpAllocator_Alloc/64/262144</td><td class="num">3.37 ns</td><td class="num">3.16 ns</td><td class="num">1.06×</td></tr><tr><td>Allocators</td><td>BM_BumpAllocator_Alloc/256/16384</td><td class="num">3.31 ns</td><td class="num">3.13 ns</td><td class="num">1.06×</td></tr><tr><td>Allocators</td><td>BM_BumpAllocator_Alloc/256/65536</td><td class="num">3.36 ns</td><td class="num">3.05 ns</td><td class="num">1.10×</td></tr><tr><td>Allocators</td><td>BM_BumpAllocator_Alloc/256/262144</td><td class="num">3.35 ns</td><td class="num">3.03 ns</td><td class="num">1.10×</td></tr><tr><td>Allocators</td><td>BM_BumpAllocator_Alloc/1024/16384</td><td class="num">3.30 ns</td><td class="num">3.45 ns</td><td class="num">0.96×</td></tr><tr><td>Allocators</td><td>BM_BumpAllocator_Alloc/1024/65536</td><td class="num">3.57 ns</td><td class="num">3.14 ns</td><td class="num">1.14×</td></tr><tr><td>Allocators</td><td>BM_BumpAllocator_Alloc/1024/262144</td><td class="num">3.37 ns</td><td class="num">3.10 ns</td><td class="num">1.09×</td></tr><tr><td>Allocators</td><td>BM_ArenaAllocator_Alloc/64/1024</td><td class="num">4.85 ns</td><td class="num">4.73 ns</td><td class="num">1.03×</td></tr><tr><td>Allocators</td><td>BM_ArenaAllocator_Alloc/64/4096</td><td class="num">4.51 ns</td><td class="num">4.14 ns</td><td class="num">1.09×</td></tr><tr><td>Allocators</td><td>BM_ArenaAllocator_Alloc/64/16384</td><td class="num">4.30 ns</td><td class="num">4.02 ns</td><td class="num">1.07×</td></tr><tr><td>Allocators</td><td>BM_ArenaAllocator_Alloc/256/1024</td><td class="num">5.51 ns</td><td class="num">4.78 ns</td><td class="num">1.15×</td></tr><tr><td>Allocators</td><td>BM_ArenaAllocator_Alloc/256/4096</td><td class="num">4.94 ns</td><td class="num">4.61 ns</td><td class="num">1.07×</td></tr><tr><td>Allocators</td><td>BM_ArenaAllocator_Alloc/256/16384</td><td class="num">4.59 ns</td><td class="num">4.25 ns</td><td class="num">1.08×</td></tr><tr><td>Allocators</td><td>BM_ArenaAllocator_Alloc/1024/1024</td><td class="num">7.65 ns</td><td class="num">7.03 ns</td><td class="num">1.09×</td></tr><tr><td>Allocators</td><td>BM_ArenaAllocator_Alloc/1024/4096</td><td class="num">5.15 ns</td><td class="num">4.77 ns</td><td class="num">1.08×</td></tr><tr><td>Allocators</td><td>BM_ArenaAllocator_Alloc/1024/16384</td><td class="num">4.94 ns</td><td class="num">4.63 ns</td><td class="num">1.07×</td></tr><tr><td>Allocators</td><td>BM_BumpAllocator_RequestCycle/16384</td><td class="num">39.20 ns</td><td class="num">32.94 ns</td><td class="num">1.19×</td></tr><tr><td>Allocators</td><td>BM_BumpAllocator_RequestCycle/65536</td><td class="num">38.76 ns</td><td class="num">32.84 ns</td><td class="num">1.18×</td></tr><tr><td>Allocators</td><td>BM_BumpAllocator_RequestCycle/262144</td><td class="num">41.15 ns</td><td class="num">33.02 ns</td><td class="num">1.25×</td></tr><tr><td>Allocators</td><td>BM_ArenaAllocator_TransactionCycle/1024</td><td class="num">310.01 ns</td><td class="num">272.99 ns</td><td class="num">1.14×</td></tr><tr><td>Allocators</td><td>BM_ArenaAllocator_TransactionCycle/4096</td><td class="num">142.46 ns</td><td class="num">107.64 ns</td><td class="num">1.32×</td></tr><tr><td>Allocators</td><td>BM_ArenaAllocator_TransactionCycle/16384</td><td class="num">141.81 ns</td><td class="num">56.53 ns</td><td class="num">2.51×</td></tr><tr><td>RingBuffer</td><td>BM_RingBuffer_WriteRead/64</td><td class="num">9.78 ns</td><td class="num">7.74 ns</td><td class="num">1.26×</td></tr><tr><td>RingBuffer</td><td>BM_RingBuffer_WriteRead/512</td><td class="num">10.87 ns</td><td class="num">10.00 ns</td><td class="num">1.09×</td></tr><tr><td>RingBuffer</td><td>BM_RingBuffer_WriteRead/4096</td><td class="num">22.63 ns</td><td class="num">18.97 ns</td><td class="num">1.19×</td></tr><tr><td>RingBuffer</td><td>BM_RingBuffer_Linearize/64</td><td class="num">11.09 ns</td><td class="num">12.07 ns</td><td class="num">0.92×</td></tr><tr><td>RingBuffer</td><td>BM_RingBuffer_Linearize/512</td><td class="num">17.13 ns</td><td class="num">15.73 ns</td><td class="num">1.09×</td></tr><tr><td>RingBuffer</td><td>BM_RingBuffer_Linearize/4096</td><td class="num">30.54 ns</td><td class="num">28.07 ns</td><td class="num">1.09×</td></tr><tr><td>RingBuffer</td><td>BM_NaiveBuffer_CopyWrite/64</td><td class="num">22.36 ns</td><td class="num">19.66 ns</td><td class="num">1.14×</td></tr><tr><td>RingBuffer</td><td>BM_NaiveBuffer_CopyWrite/512</td><td class="num">31.31 ns</td><td class="num">26.71 ns</td><td class="num">1.17×</td></tr><tr><td>RingBuffer</td><td>BM_NaiveBuffer_CopyWrite/4096</td><td class="num">45.01 ns</td><td class="num">40.94 ns</td><td class="num">1.10×</td></tr><tr><td>FrameCodec</td><td>BM_FrameCodec_Encode/64</td><td class="num">15.55 ns</td><td class="num">12.50 ns</td><td class="num">1.24×</td></tr><tr><td>FrameCodec</td><td>BM_FrameCodec_Encode/512</td><td class="num">18.46 ns</td><td class="num">18.78 ns</td><td class="num">0.98×</td></tr><tr><td>FrameCodec</td><td>BM_FrameCodec_Encode/4096</td><td class="num">37.27 ns</td><td class="num">31.95 ns</td><td class="num">1.17×</td></tr><tr><td>FrameCodec</td><td>BM_FrameCodec_Encode/16384</td><td class="num">220.76 ns</td><td class="num">102.20 ns</td><td class="num">2.16×</td></tr><tr><td>FrameCodec</td><td>BM_FrameCodec_Decode/64</td><td class="num">34.02 ns</td><td class="num">28.37 ns</td><td class="num">1.20×</td></tr><tr><td>FrameCodec</td><td>BM_FrameCodec_Decode/512</td><td class="num">36.40 ns</td><td class="num">35.54 ns</td><td class="num">1.02×</td></tr><tr><td>FrameCodec</td><td>BM_FrameCodec_Decode/4096</td><td class="num">60.53 ns</td><td class="num">50.91 ns</td><td class="num">1.19×</td></tr><tr><td>FrameCodec</td><td>BM_FrameCodec_Decode/16384</td><td class="num">311.57 ns</td><td class="num">133.66 ns</td><td class="num">2.33×</td></tr><tr><td>Serialization</td><td>BM_FlatBuffers_Build/64</td><td class="num">40.69 ns</td><td class="num">40.09 ns</td><td class="num">1.01×</td></tr><tr><td>Serialization</td><td>BM_FlatBuffers_Build/512</td><td class="num">53.77 ns</td><td class="num">42.29 ns</td><td class="num">1.27×</td></tr><tr><td>Serialization</td><td>BM_FlatBuffers_Build/4096</td><td class="num">67.55 ns</td><td class="num">57.82 ns</td><td class="num">1.17×</td></tr><tr><td>Serialization</td><td>BM_HeapAlloc_Build/64</td><td class="num">24.43 ns</td><td class="num">21.32 ns</td><td class="num">1.15×</td></tr><tr><td>Serialization</td><td>BM_HeapAlloc_Build/512</td><td class="num">29.68 ns</td><td class="num">26.97 ns</td><td class="num">1.10×</td></tr><tr><td>Serialization</td><td>BM_HeapAlloc_Build/4096</td><td class="num">48.73 ns</td><td class="num">42.24 ns</td><td class="num">1.15×</td></tr><tr><td>Serialization</td><td>BM_FlatBuffers_Read/64</td><td class="num">3.38 ns</td><td class="num">1.79 ns</td><td class="num">1.89×</td></tr><tr><td>Serialization</td><td>BM_FlatBuffers_Read/512</td><td class="num">3.42 ns</td><td class="num">1.78 ns</td><td class="num">1.92×</td></tr><tr><td>Serialization</td><td>BM_FlatBuffers_Read/4096</td><td class="num">3.53 ns</td><td class="num">1.78 ns</td><td class="num">1.98×</td></tr><tr><td>Serialization</td><td>BM_HeapAlloc_Read/64</td><td class="num">21.74 ns</td><td class="num">19.51 ns</td><td class="num">1.11×</td></tr><tr><td>Serialization</td><td>BM_HeapAlloc_Read/512</td><td class="num">25.78 ns</td><td class="num">26.01 ns</td><td class="num">0.99×</td></tr><tr><td>Serialization</td><td>BM_HeapAlloc_Read/4096</td><td class="num">43.70 ns</td><td class="num">43.29 ns</td><td class="num">1.01×</td></tr><tr><td>Dispatcher</td><td>BM_Dispatcher_Lookup/10</td><td class="num">2.50 ns</td><td class="num">1.97 ns</td><td class="num">1.27×</td></tr><tr><td>Dispatcher</td><td>BM_Dispatcher_Lookup/100</td><td class="num">2.49 ns</td><td class="num">1.97 ns</td><td class="num">1.27×</td></tr><tr><td>Dispatcher</td><td>BM_Dispatcher_Lookup/1000</td><td class="num">2.49 ns</td><td class="num">1.97 ns</td><td class="num">1.27×</td></tr><tr><td>Dispatcher</td><td>BM_FlatMap_SessionLookup/100</td><td class="num">1.74 ns</td><td class="num">1.72 ns</td><td class="num">1.02×</td></tr><tr><td>Dispatcher</td><td>BM_FlatMap_SessionLookup/1000</td><td class="num">1.75 ns</td><td class="num">1.72 ns</td><td class="num">1.02×</td></tr><tr><td>Dispatcher</td><td>BM_FlatMap_SessionLookup/10000</td><td class="num">1.73 ns</td><td class="num">1.72 ns</td><td class="num">1.01×</td></tr><tr><td>Dispatcher</td><td>BM_FlatMap_SessionLookup/100000</td><td class="num">1.78 ns</td><td class="num">1.73 ns</td><td class="num">1.03×</td></tr><tr><td>Dispatcher</td><td>BM_StdMap_SessionLookup/100</td><td class="num">2.21 ns</td><td class="num">2.08 ns</td><td class="num">1.07×</td></tr><tr><td>Dispatcher</td><td>BM_StdMap_SessionLookup/1000</td><td class="num">2.44 ns</td><td class="num">2.12 ns</td><td class="num">1.15×</td></tr><tr><td>Dispatcher</td><td>BM_StdMap_SessionLookup/10000</td><td class="num">2.25 ns</td><td class="num">2.17 ns</td><td class="num">1.04×</td></tr><tr><td>Dispatcher</td><td>BM_StdMap_SessionLookup/100000</td><td class="num">2.43 ns</td><td class="num">2.08 ns</td><td class="num">1.17×</td></tr><tr><td>Dispatcher</td><td>BM_FlatMap_SessionIterate/100</td><td class="num">70.55 ns</td><td class="num">77.57 ns</td><td class="num">0.91×</td></tr><tr><td>Dispatcher</td><td>BM_FlatMap_SessionIterate/1000</td><td class="num">1.08 µs</td><td class="num">1.10 µs</td><td class="num">0.98×</td></tr><tr><td>Dispatcher</td><td>BM_FlatMap_SessionIterate/10000</td><td class="num">10.32 µs</td><td class="num">9.66 µs</td><td class="num">1.07×</td></tr><tr><td>Dispatcher</td><td>BM_StdMap_SessionIterate/100</td><td class="num">103.20 ns</td><td class="num">59.02 ns</td><td class="num">1.75×</td></tr><tr><td>Dispatcher</td><td>BM_StdMap_SessionIterate/1000</td><td class="num">1.33 µs</td><td class="num">883.06 ns</td><td class="num">1.51×</td></tr><tr><td>Dispatcher</td><td>BM_StdMap_SessionIterate/10000</td><td class="num">31.70 µs</td><td class="num">21.95 µs</td><td class="num">1.44×</td></tr><tr><td>TimingWheel</td><td>BM_TimingWheel_ScheduleTick/1000</td><td class="num">13.43 µs</td><td class="num">10.97 µs</td><td class="num">1.22×</td></tr><tr><td>TimingWheel</td><td>BM_TimingWheel_ScheduleTick/10000</td><td class="num">133.12 µs</td><td class="num">113.13 µs</td><td class="num">1.18×</td></tr><tr><td>TimingWheel</td><td>BM_TimingWheel_ScheduleTick/50000</td><td class="num">1.07 ms</td><td class="num">657.52 µs</td><td class="num">1.63×</td></tr><tr><td>TimingWheel</td><td>BM_TimingWheel_ScheduleOnly</td><td class="num">25.90 ns</td><td class="num">24.45 ns</td><td class="num">1.06×</td></tr><tr><td>Session Lifecycle</td><td>BM_Session_Create</td><td class="num">131.60 µs</td><td class="num">93.95 µs</td><td class="num">1.40×</td></tr><tr><td>Session Lifecycle</td><td>BM_SessionPtr_Copy</td><td class="num">10.48 ns</td><td class="num">7.73 ns</td><td class="num">1.36×</td></tr><tr><td>Session Lifecycle</td><td>BM_SharedPtr_Copy</td><td class="num">10.46 ns</td><td class="num">7.89 ns</td><td class="num">1.32×</td></tr><tr><td>intrusive_ptr vs shared_ptr</td><td>BM_IntrusivePtr_SingleThread</td><td class="num">10.49 ns</td><td class="num">7.90 ns</td><td class="num">1.33×</td></tr><tr><td>intrusive_ptr vs shared_ptr</td><td>BM_SharedPtr_SingleThread</td><td class="num">8.39 ns</td><td class="num">7.95 ns</td><td class="num">1.05×</td></tr><tr><td>intrusive_ptr vs shared_ptr</td><td>BM_IntrusivePtr_Contention/threads:1</td><td class="num">11.59 ns</td><td class="num">7.53 ns</td><td class="num">1.54×</td></tr><tr><td>intrusive_ptr vs shared_ptr</td><td>BM_IntrusivePtr_Contention/threads:2</td><td class="num">67.38 ns</td><td class="num">35.85 ns</td><td class="num">1.88×</td></tr><tr><td>intrusive_ptr vs shared_ptr</td><td>BM_IntrusivePtr_Contention/threads:4</td><td class="num">138.69 ns</td><td class="num">58.13 ns</td><td class="num">2.39×</td></tr><tr><td>intrusive_ptr vs shared_ptr</td><td>BM_IntrusivePtr_Contention/threads:8</td><td class="num">255.03 ns</td><td class="num">115.41 ns</td><td class="num">2.21×</td></tr><tr><td>intrusive_ptr vs shared_ptr</td><td>BM_SharedPtr_Contention/threads:1</td><td class="num">8.20 ns</td><td class="num">7.55 ns</td><td class="num">1.09×</td></tr><tr><td>intrusive_ptr vs shared_ptr</td><td>BM_SharedPtr_Contention/threads:2</td><td class="num">64.02 ns</td><td class="num">30.61 ns</td><td class="num">2.09×</td></tr><tr><td>intrusive_ptr vs shared_ptr</td><td>BM_SharedPtr_Contention/threads:4</td><td class="num">123.60 ns</td><td class="num">57.81 ns</td><td class="num">2.14×</td></tr><tr><td>intrusive_ptr vs shared_ptr</td><td>BM_SharedPtr_Contention/threads:8</td><td class="num">275.08 ns</td><td class="num">115.81 ns</td><td class="num">2.38×</td></tr><tr><td>intrusive_ptr vs shared_ptr</td><td>BM_IntrusivePtr_Lifecycle/4</td><td class="num">95.63 ns</td><td class="num">73.95 ns</td><td class="num">1.29×</td></tr><tr><td>intrusive_ptr vs shared_ptr</td><td>BM_IntrusivePtr_Lifecycle/16</td><td class="num">180.81 ns</td><td class="num">158.13 ns</td><td class="num">1.14×</td></tr><tr><td>intrusive_ptr vs shared_ptr</td><td>BM_IntrusivePtr_Lifecycle/64</td><td class="num">571.39 ns</td><td class="num">494.90 ns</td><td class="num">1.15×</td></tr><tr><td>intrusive_ptr vs shared_ptr</td><td>BM_IntrusivePtr_Lifecycle/256</td><td class="num">2.14 µs</td><td class="num">1.84 µs</td><td class="num">1.16×</td></tr><tr><td>intrusive_ptr vs shared_ptr</td><td>BM_SharedPtr_Lifecycle/4</td><td class="num">84.40 ns</td><td class="num">78.97 ns</td><td class="num">1.07×</td></tr><tr><td>intrusive_ptr vs shared_ptr</td><td>BM_SharedPtr_Lifecycle/16</td><td class="num">193.75 ns</td><td class="num">167.69 ns</td><td class="num">1.16×</td></tr><tr><td>intrusive_ptr vs shared_ptr</td><td>BM_SharedPtr_Lifecycle/64</td><td class="num">577.18 ns</td><td class="num">523.00 ns</td><td class="num">1.10×</td></tr><tr><td>intrusive_ptr vs shared_ptr</td><td>BM_SharedPtr_Lifecycle/256</td><td class="num">2.16 µs</td><td class="num">1.94 µs</td><td class="num">1.11×</td></tr><tr><td>Frame Pipeline</td><td>BM_FramePipeline/64</td><td class="num">1.44 µs</td><td class="num">1.77 µs</td><td class="num">0.81×</td></tr><tr><td>Frame Pipeline</td><td>BM_FramePipeline/512</td><td class="num">1.52 µs</td><td class="num">1.78 µs</td><td class="num">0.86×</td></tr><tr><td>Frame Pipeline</td><td>BM_FramePipeline/4096</td><td class="num">1.52 µs</td><td class="num">1.79 µs</td><td class="num">0.85×</td></tr><tr><td>Session Echo (TCP)</td><td>BM_Session_EchoRoundTrip/64</td><td class="num">6.43 µs</td><td class="num">4.57 µs</td><td class="num">1.41×</td></tr><tr><td>Session Echo (TCP)</td><td>BM_Session_EchoRoundTrip/512</td><td class="num">13.30 µs</td><td class="num">4.63 µs</td><td class="num">2.87×</td></tr><tr><td>Session Echo (TCP)</td><td>BM_Session_EchoRoundTrip/4096</td><td class="num">14.90 µs</td><td class="num">5.30 µs</td><td class="num">2.81×</td></tr></tbody></table></details>
+  </div>
+  <div class="analysis">컴포넌트 121개 항목의 기하평균은 9950X가 1.26배 빠르다. 9개 항목은 i7이 빠르다.<br/>• 차이가 큰 쪽: FrameCodec 16KB(2.2~2.3배), ArenaAllocator TransactionCycle 16KB(2.5배), intrusive_ptr 4스레드 경합(2.4배), FlatBuffers Read(1.9배)<br/>• 비슷한 쪽: flat_map 조회, HeapAlloc Read, Bump/Arena 할당(1.0배 안팎)<br/>• i7이 빠른 쪽: FramePipeline(0.84배)<br/><br/>FramePipeline과 1워커 Per-core(메시지마다 post)는 둘 다 한 스레드에서 io_context post/run을 촘촘히 반복하는 측정인데, 둘 다 i7이 빠르다. 원인은 이번 데이터로 특정하지 못했다.</div>
+</section>
+
+<section id="sec-conclusion">
+  <h2>결론</h2>
+  <div class="analysis">1. 균일 16코어에서 Per-core는 물리 코어 수까지 거의 선형으로 확장된다. 1,024개 묶음, affinity ON에서 16워커 13.2배(효율 83%)로, asio 없이 연산만 돌린 상한(13.3배)과 같다.<br/>2. i7 보고서의 8워커 이후 하락은 P/E 하이브리드 탓이 아니다. 메시지마다 post하는 워크로드가 io_context post/run 경로에 묶여 있었고, 9950X에서도 같은 모양(16워커 4.0배)이 나온다.<br/>3. 공유 구조와의 격차는 묶음 post에서 더 커진다. 16워커에서 Shared의 25.9배, LockFree의 9.2배다.<br/>4. affinity OFF에서는 OS가 워커를 SMT 형제에 몰아 놓는 실행이 있어 확장률이 절반 가까이 떨어질 수 있다. 확장성은 affinity ON 값으로 본다.</div>
+</section>
+
+<footer class="foot">Apex Core · v0.6.5.0 · R9-9950X-16C32T vs i7-14700-20C28T · generate_hardware_comparison.py</footer>
+</main>
+
+<script>
+const D = {"target": {"label": "R9 9950X", "physical": 16, "logical": 32, "markers": [{"x": 8, "text": "R9 9950X CCD 경계"}, {"x": 16, "text": "R9 9950X 물리 코어 16"}]}, "reference": {"label": "i7-14700", "physical": 20, "logical": 28, "markers": [{"x": 8, "text": "i7-14700 P-core 8개"}, {"x": 20, "text": "i7-14700 물리 코어 20"}]}, "scaling": {"target": {"off": {"percore": {"1": 1787660.2283581009, "2": 2851915.0609607077, "3": 3817736.184251654, "4": 4910431.561948447, "6": 6642299.75903073, "8": 8005649.701351085, "12": 8889443.326752828, "16": 6949700.960156996, "24": 5738279.921900594, "32": 5056035.088874979}, "shared": {"1": 1958709.5325167475, "2": 2032704.4726428362, "3": 2109870.819641484, "4": 2185885.8599100956, "6": 2210328.689138181, "8": 2017860.0795615467, "12": 1753335.7578039896, "16": 1385776.1853647663, "24": 1242349.971230877, "32": 1062153.6466313861}, "lockfree": {"1": 1992480.662620132, "2": 2138964.9904879653, "3": 2138782.1517750756, "4": 2215182.512839251, "6": 2231812.0707097356, "8": 2048202.9195596708, "12": 1764639.9678624445, "16": 1344013.7627016776, "24": 1260738.3388018932, "32": 1062088.569291502}}, "on": {"percore": {"1": 1749979.5471170666, "2": 3129262.28637447, "3": 4167079.1100207167, "4": 5396480.869610223, "6": 6984320.346329893, "8": 8051326.587667901, "12": 6612162.506183578, "16": 6913857.227978099, "24": 5504081.352771204, "32": 4879290.917055718}, "shared": {"1": 1929681.7536679762, "2": 2071212.4256199913, "3": 2146643.8225635537, "4": 2224674.307683935, "6": 2200771.3850430413, "8": 1985731.1975237697, "12": 1523771.0183595053, "16": 1406445.5288897017, "24": 1252860.56779019, "32": 1052014.9735925668}, "lockfree": {"1": 1953559.1242517482, "2": 2106473.5301940204, "3": 2189570.695257771, "4": 2204247.1986085805, "6": 2190545.6342450776, "8": 1987762.8350458378, "12": 1530256.030959435, "16": 1411275.9893107442, "24": 1266905.668420602, "32": 1059499.2952015423}}}, "reference": {"off": {"percore": {"1": 1927642.0297396043, "2": 3340947.7891187696, "3": 4423450.918001271, "4": 5564551.580616726, "8": 7009116.839140244, "16": 5871964.744722846}, "shared": {"1": 2003036.0303210905, "2": 1918022.6173218754, "3": 2039813.9037062952, "4": 2284416.0846781707, "8": 1949630.6424692557, "16": 1404629.5184298095}, "lockfree": {"1": 1985901.7994211882, "2": 1922726.224640522, "3": 2195070.0190778337, "4": 2384643.6105355714, "8": 1859121.576674576, "16": 1311924.0448490332}}, "on": {"percore": {"1": 1971666.865481868, "2": 3333375.8459489318, "3": 4498838.399926333, "4": 5301592.235541257, "8": 7337070.818397068, "16": 5973669.260659547}, "shared": {"1": 2005246.010034443, "2": 1827047.2134354368, "3": 2104735.5708426167, "4": 2363723.23046713, "8": 2047346.1595284196, "16": 1361926.9904957057}, "lockfree": {"1": 2093093.5071271022, "2": 1773770.108456461, "3": 2144287.9956091256, "4": 2338879.6941691916, "8": 2069086.005830086, "16": 1432292.832269898}}}}, "diag": {"off": {"parallel": {"1": 1761867.720733395, "2": 2940489.597708522, "3": 3903132.914686188, "4": 4903381.74701723, "6": 6570709.965211743, "8": 8083802.470554389, "12": 8950490.80762218, "16": 6938505.758092466, "24": 5784425.08197414, "32": 5212761.295768655}, "compute": {"1": 211474098.78098038, "2": 376791216.09963083, "3": 342282966.16296345, "4": 450161625.3374048, "6": 645827951.433738, "8": 849620598.477342, "12": 1255326123.9727848, "16": 1625737226.6729286, "24": 2323336060.0263486, "32": 2898104458.5525775}}, "on": {"parallel": {"1": 1827104.1991678053, "2": 3217986.08484308, "3": 4313439.844624146, "4": 5463859.6795840915, "6": 7010791.119664581, "8": 8037291.886167261, "12": 6611709.715718521, "16": 7055217.06845148, "24": 6311086.053762039, "32": 5117920.895815285}, "compute": {"1": 207799014.48431286, "2": 411682320.33056957, "3": 610070053.553418, "4": 815987339.3122298, "6": 1199578481.4502685, "8": 1568814731.6317465, "12": 2145147589.8527129, "16": 2761168019.3372307, "24": 2307011817.498402, "32": 2792893830.7593617}}}, "batch": {"off": {"percore": {"1": 185632052.60806412, "2": 329049229.44695497, "3": 320555837.32255226, "4": 416455117.3911827, "6": 593422042.597768, "8": 783370179.8481957, "12": 1157749684.7949693, "16": 1515350171.6892467, "24": 2162160354.044851, "32": 2703674243.666888}, "shared": {"1": 68904316.35375719, "2": 90890603.29613212, "3": 101377287.01633908, "4": 118549521.43410213, "6": 155668378.5492376, "8": 180484592.25551733, "12": 208674407.41048363, "16": 176241928.50959072, "24": 116921567.31562632, "32": 119942120.82563613}, "lockfree": {"1": 70558510.05083455, "2": 68524424.11069812, "3": 118403627.75287698, "4": 149946211.62752217, "6": 204585739.54419777, "8": 275397542.5965122, "12": 366452646.3014104, "16": 345344049.4206823, "24": 314417556.33156127, "32": 367260576.0906089}, "percore64": {"1": 109316440.78416729, "2": 200290500.1675695, "3": 204311515.73323122, "4": 258173279.5924116, "6": 363032421.6396941, "8": 467849032.0220231, "12": 665859887.619326, "16": 755440992.3449938, "24": 837341532.5980513, "32": 966271972.9445026}}, "on": {"percore": {"1": 182255093.90264648, "2": 365246901.4656646, "3": 538136954.5246931, "4": 717855796.577767, "6": 1059683692.7746383, "8": 1385327760.7394624, "12": 1898001734.6556942, "16": 2411950695.86105, "24": 1698687340.7702427, "32": 2267030195.629393}, "shared": {"1": 67056574.50241346, "2": 123639239.45354725, "3": 151215262.85898244, "4": 162258276.0824137, "6": 185200788.90818638, "8": 198108400.28079855, "12": 88524031.03392965, "16": 93227148.99439809, "24": 111928745.10925427, "32": 117984085.32832251}, "lockfree": {"1": 68637862.51195145, "2": 64903184.72968321, "3": 72337121.05097955, "4": 103116393.7610171, "6": 129158342.33439489, "8": 187171582.01432216, "12": 164133259.97309256, "16": 261854596.1182485, "24": 339525917.80301476, "32": 346561420.9310427}, "percore64": {"1": 108151054.98082368, "2": 205349585.1620744, "3": 293600930.05141675, "4": 374796787.5612943, "6": 525878555.9599875, "8": 653593437.6032193, "12": 657421018.4972708, "16": 772786136.3666462, "24": 819083683.1846389, "32": 917936434.1170096}}}, "cross": {"target": {"off": {"rtt_ns": 6167.18, "post_ips": 3504379.613722133}, "on": {"rtt_ns": 8940.45, "post_ips": 3443946.1238914784}}, "reference": {"off": {"rtt_ns": 8219.18, "post_ips": 2878984.879034813}, "on": {"rtt_ns": 8234.15, "post_ips": 2817124.027340277}}}, "components": [{"component": "SPSC Queue", "ratio": 1.4824136837134743, "n": 7}, {"component": "MPSC Queue", "ratio": 1.396028882290237, "n": 6}, {"component": "Allocators", "ratio": 1.1386331366608076, "n": 31}, {"component": "RingBuffer", "ratio": 1.1127513884576048, "n": 9}, {"component": "FrameCodec", "ratio": 1.3415129059245017, "n": 8}, {"component": "Serialization", "ratio": 1.269757711204136, "n": 12}, {"component": "Dispatcher", "ratio": 1.1569846106858757, "n": 17}, {"component": "TimingWheel", "ratio": 1.2551968179402322, "n": 4}, {"component": "Session Lifecycle", "ratio": 1.3597472302340563, "n": 3}, {"component": "intrusive_ptr vs shared_ptr", "ratio": 1.44363889721039, "n": 18}, {"component": "Frame Pipeline", "ratio": 0.839017626155005, "n": 3}, {"component": "Session Echo (TCP)", "ratio": 2.2466598928864188, "n": 3}]};
+
+const SURFACE = '#1E293B';
+const INK = '#F1F5F9', INK2 = '#94A3B8', GRID = 'rgba(255,255,255,0.08)', REF = '#64748B';
+const COLOR = { target: '#338ced', reference: '#e76624', percore: '#00a888', shared: '#d28e05', lockfree: '#9887ef' };
+const LABEL = { target: D.target.label, reference: D.reference.label };
+const ARCH_NAME = { percore: 'Per-core', shared: 'Shared (64-shard)', lockfree: 'Shared (lock-free)' };
+const CONFIG = { responsive: true, displayModeBar: false };
+
+function axis(extra) {
+  return Object.assign({ gridcolor: GRID, linecolor: 'rgba(255,255,255,0.15)', zeroline: false,
+    tickfont: { color: INK2, size: 12 }, title: { font: { color: INK2, size: 12 } } }, extra || {});
+}
+function baseLayout(extra) {
+  return Object.assign({
+    paper_bgcolor: SURFACE, plot_bgcolor: SURFACE,
+    font: { family: 'system-ui, -apple-system, "Segoe UI", sans-serif', color: INK2 },
+    margin: { l: 64, r: 28, t: 92, b: 56 },
+    // 제목(컨테이너 최상단) → 범례(플롯 바로 위) 순서로 겹치지 않게 배치
+    legend: { orientation: 'h', x: 0, xanchor: 'left', y: 1.02, yanchor: 'bottom', font: { color: INK, size: 12 } },
+    hoverlabel: { bgcolor: '#0F172A', bordercolor: 'rgba(255,255,255,0.15)', font: { color: INK, size: 12 } },
+  }, extra || {});
+}
+function title(text) {
+  return { text: text, x: 0.01, xanchor: 'left', y: 0.985, yanchor: 'top', yref: 'container',
+    font: { color: INK, size: 15 } };
+}
+// 서브플롯 이름: 플롯 영역 안쪽 좌상단
+function panelLabel(xa, text) {
+  return { xref: xa + ' domain', yref: 'paper', x: 0.01, y: 0.99, xanchor: 'left', yanchor: 'top',
+    showarrow: false, text: text, font: { size: 13, color: INK } };
+}
+function pts(obj) {
+  const xs = Object.keys(obj).map(Number).sort((a, b) => a - b);
+  return { x: xs, y: xs.map(k => obj[k]) };
+}
+function line(name, color, x, y, extra) {
+  return Object.assign({
+    type: 'scatter', mode: 'lines+markers', name: name, x: x, y: y,
+    line: { color: color, width: 2, shape: 'linear' },
+    marker: { color: color, size: 8, line: { color: SURFACE, width: 2 } },
+  }, extra || {});
+}
+function speedups(series) {
+  const p = pts(series);
+  const base = series[1];
+  return { x: p.x, y: p.y.map(v => base ? v / base : null) };
+}
+function workerTicks() {
+  const s = new Set();
+  ['target', 'reference'].forEach(hw => ['off', 'on'].forEach(m =>
+    Object.keys(D.scaling[hw][m].percore).forEach(k => s.add(Number(k)))));
+  return Array.from(s).sort((a, b) => a - b);
+}
+const TICKS = workerTicks();
+const XMAX = Math.max.apply(null, TICKS);
+
+// 코어 계층 마커 (같은 x는 한 줄로 합침). list 생략 시 두 하드웨어 모두
+function markerShapes(xref, list) {
+  const byX = {};
+  (list || D.target.markers.concat(D.reference.markers)).forEach(m => {
+    if (m.x <= XMAX) (byX[m.x] = byX[m.x] || []).push(m.text);
+  });
+  const shapes = [], notes = [];
+  Object.keys(byX).forEach(x => {
+    shapes.push({ type: 'line', xref: xref, yref: 'paper', x0: +x, x1: +x, y0: 0, y1: 1,
+      line: { color: 'rgba(148,163,184,0.35)', width: 1 } });
+    // 라벨은 플롯 하단 안쪽 (곡선이 지나지 않는 영역)
+    notes.push({ xref: xref, yref: 'paper', x: +x, y: 0.02, xanchor: 'left', yanchor: 'bottom', xshift: 4,
+      showarrow: false, text: byX[x].join('<br>'), font: { size: 10, color: INK2 }, align: 'left' });
+  });
+  return { shapes, notes };
+}
+function smtShape(xref) {
+  const p = D.target.physical;
+  if (!p || XMAX <= p) return [];
+  return [{ type: 'rect', xref: xref, yref: 'paper', x0: p, x1: XMAX + 0.5, y0: 0, y1: 1,
+    fillcolor: 'rgba(148,163,184,0.06)', line: { width: 0 }, layer: 'below' }];
+}
+function endLabel(xref, yref, x, y, text) {
+  return { xref: xref, yref: yref, x: x, y: y, text: text, showarrow: false, xanchor: 'left', xshift: 8,
+    font: { size: 11, color: INK } };
+}
+// 끝값 라벨 충돌 방지: y 범위의 7% 안에 이미 라벨이 있으면 생략 (범례·툴팁·표가 대신 전달)
+function dedupeLabels(labels, span) {
+  const kept = [];
+  labels.slice().sort((a, b) => b.y - a.y).forEach(l => {
+    if (kept.every(k => k.xref !== l.xref || Math.abs(k.y - l.y) > span * 0.07)) kept.push(l);
+  });
+  return kept;
+}
+
+// ── 1/2. Per-core 확장률·처리량 (small multiples: affinity OFF | ON) ──
+function scalingPanels(id, ttl, yTitle, valueOf, labelOf, hoverFmt, withIdeal) {
+  const traces = [], ends = [], shapes = [], notes = [];
+  let ymax = withIdeal ? XMAX : 0;
+  [['off', 'x', 'y'], ['on', 'x2', 'y2']].forEach(([mode, xa, ya], i) => {
+    if (withIdeal) {
+      traces.push({ type: 'scatter', mode: 'lines', name: '이상적 선형 (배수 = 워커 수)', x: [1, XMAX], y: [1, XMAX],
+        xaxis: xa, yaxis: ya, line: { color: REF, width: 1.5, dash: 'dash' }, hoverinfo: 'skip',
+        legendgroup: 'ideal', showlegend: i === 0 });
+    }
+    ['target', 'reference'].forEach(hw => {
+      const s = valueOf(D.scaling[hw][mode].percore);
+      if (!s.x.length) return;
+      ymax = Math.max(ymax, ...s.y);
+      traces.push(line(LABEL[hw], COLOR[hw], s.x, s.y, {
+        xaxis: xa, yaxis: ya, legendgroup: hw, showlegend: i === 0,
+        hovertemplate: LABEL[hw] + ' · %{x}워커<br>' + hoverFmt + '<extra></extra>' }));
+      const lx = s.x[s.x.length - 1], ly = s.y[s.y.length - 1];
+      ends.push(endLabel(xa, ya, lx, ly, labelOf(ly)));
+    });
+    const m = markerShapes(xa);
+    shapes.push(...m.shapes, ...smtShape(xa));
+    notes.push(...m.notes, panelLabel(xa, 'affinity ' + mode.toUpperCase()));
+  });
+  const top = ymax * 1.08;
+  Plotly.newPlot(id, traces, baseLayout({
+    title: title(ttl),
+    margin: { l: 64, r: 48, t: 92, b: 56 },
+    xaxis: axis({ domain: [0, 0.47], tickvals: TICKS, title: { text: '워커 수' }, range: [0, XMAX + 3] }),
+    xaxis2: axis({ domain: [0.53, 1], tickvals: TICKS, title: { text: '워커 수' }, range: [0, XMAX + 3] }),
+    yaxis: axis({ title: { text: yTitle }, range: [0, top] }),
+    yaxis2: axis({ anchor: 'x2', matches: 'y', range: [0, top] }),
+    shapes: shapes, annotations: dedupeLabels(ends, top).concat(notes), hovermode: 'closest',
+  }), CONFIG);
+}
+scalingPanels('chart-speedup', 'Per-core 확장률 — 1워커 처리량 대비 배수', '확장률 (×)',
+  speedups, v => v.toFixed(1) + '×', '%{y:.2f}×', true);
+scalingPanels('chart-throughput', 'Per-core 처리량 — 워커 수별', '처리량 (M msg/s)',
+  s => { const p = pts(s); return { x: p.x, y: p.y.map(v => v / 1e6) }; },
+  v => v.toFixed(1) + 'M', '%{y:.2f}M msg/s', false);
+
+// ── 확장 한계 분해 (target 전용, small multiples: affinity OFF | ON) ──
+(function () {
+  if (!D.diag) return;
+  const SERIES = [
+    ['parallel', '메시지마다 post', COLOR.shared],
+    ['batch64', '64개 묶음', COLOR.lockfree],
+    ['batch', '1,024개 묶음', COLOR.target],
+    ['compute', '연산만 (asio 없음)', COLOR.percore],
+  ];
+  const traces = [], ends = [], shapes = [], notes = [];
+  [['off', 'x', 'y'], ['on', 'x2', 'y2']].forEach(([mode, xa, ya], i) => {
+    traces.push({ type: 'scatter', mode: 'lines', name: '이상적 선형 (배수 = 워커 수)', x: [1, XMAX], y: [1, XMAX],
+      xaxis: xa, yaxis: ya, line: { color: REF, width: 1.5, dash: 'dash' }, hoverinfo: 'skip',
+      legendgroup: 'ideal', showlegend: i === 0 });
+    const b = D.batch ? D.batch[mode] : {};
+    const src = { parallel: D.diag[mode].parallel, batch64: b.percore64 || {}, batch: b.percore || {},
+      compute: D.diag[mode].compute };
+    SERIES.forEach(([k, name, color]) => {
+      const s = speedups(src[k] || {});
+      if (!s.x.length) return;
+      traces.push(line(name, color, s.x, s.y, {
+        xaxis: xa, yaxis: ya, legendgroup: k, showlegend: i === 0,
+        hovertemplate: name + ' · %{x}워커<br>%{y:.2f}×<extra></extra>' }));
+      const ly = s.y[s.y.length - 1];
+      ends.push(endLabel(xa, ya, s.x[s.x.length - 1], ly, ly.toFixed(1) + '×'));
+    });
+    const m = markerShapes(xa, D.target.markers);
+    shapes.push(...m.shapes, ...smtShape(xa));
+    notes.push(...m.notes, panelLabel(xa, 'affinity ' + mode.toUpperCase()));
+  });
+  const top = XMAX * 1.08;
+  Plotly.newPlot('chart-diag', traces, baseLayout({
+    title: title(LABEL.target + ' · Per-core 확장률 — 측정 범위별'),
+    margin: { l: 64, r: 48, t: 92, b: 56 },
+    xaxis: axis({ domain: [0, 0.47], tickvals: TICKS, title: { text: '워커 수' }, range: [0, XMAX + 3] }),
+    xaxis2: axis({ domain: [0.53, 1], tickvals: TICKS, title: { text: '워커 수' }, range: [0, XMAX + 3] }),
+    yaxis: axis({ title: { text: '확장률 (×)' }, range: [0, top] }),
+    yaxis2: axis({ anchor: 'x2', matches: 'y', range: [0, top] }),
+    shapes: shapes, annotations: dedupeLabels(ends, top).concat(notes), hovermode: 'closest',
+  }), CONFIG);
+})();
+
+// ── 배치 워크로드: 아키텍처별 처리량 (target 전용, small multiples: affinity OFF | ON) ──
+(function () {
+  if (!D.batch) return;
+  const traces = [], ends = [], shapes = [], notes = [];
+  let ymax = 0;
+  [['off', 'x', 'y'], ['on', 'x2', 'y2']].forEach(([mode, xa, ya], i) => {
+    ['percore', 'shared', 'lockfree'].forEach(k => {
+      const p = pts(D.batch[mode][k]);
+      if (!p.x.length) return;
+      const y = p.y.map(v => v / 1e6);
+      ymax = Math.max(ymax, ...y);
+      traces.push(line(ARCH_NAME[k], COLOR[k], p.x, y, {
+        xaxis: xa, yaxis: ya, legendgroup: k, showlegend: i === 0,
+        hovertemplate: ARCH_NAME[k] + ' · %{x}워커<br>%{y:.0f}M msg/s<extra></extra>' }));
+      ends.push(endLabel(xa, ya, p.x[p.x.length - 1], y[y.length - 1], y[y.length - 1].toFixed(0) + 'M'));
+    });
+    const m = markerShapes(xa, D.target.markers);
+    shapes.push(...m.shapes, ...smtShape(xa));
+    notes.push(...m.notes, panelLabel(xa, 'affinity ' + mode.toUpperCase()));
+  });
+  const top = ymax * 1.08;
+  Plotly.newPlot('chart-batch', traces, baseLayout({
+    title: title(LABEL.target + ' · 아키텍처별 처리량 — post당 메시지 1,024개'),
+    margin: { l: 64, r: 48, t: 92, b: 56 },
+    xaxis: axis({ domain: [0, 0.47], tickvals: TICKS, title: { text: '워커 수' }, range: [0, XMAX + 3] }),
+    xaxis2: axis({ domain: [0.53, 1], tickvals: TICKS, title: { text: '워커 수' }, range: [0, XMAX + 3] }),
+    yaxis: axis({ title: { text: '처리량 (M msg/s)' }, range: [0, top] }),
+    yaxis2: axis({ anchor: 'x2', matches: 'y', range: [0, top] }),
+    shapes: shapes, annotations: dedupeLabels(ends, top).concat(notes), hovermode: 'closest',
+  }), CONFIG);
+})();
+
+// ── 3. 아키텍처 비교 (target, affinity ON) ──
+(function () {
+  const fam = D.scaling.target.on;
+  const traces = [], ends = [];
+  let ymax = 0;
+  ['percore', 'shared', 'lockfree'].forEach(k => {
+    const p = pts(fam[k]);
+    if (!p.x.length) return;
+    const y = p.y.map(v => v / 1e6);
+    ymax = Math.max(ymax, ...y);
+    traces.push(line(ARCH_NAME[k], COLOR[k], p.x, y, {
+      hovertemplate: ARCH_NAME[k] + ' · %{y:.2f}M msg/s<extra></extra>' }));
+    ends.push(endLabel('x', 'y', p.x[p.x.length - 1], y[y.length - 1], y[y.length - 1].toFixed(1) + 'M'));
+  });
+  const m = markerShapes('x');
+  Plotly.newPlot('chart-arch', traces, baseLayout({
+    title: title(LABEL.target + ' · affinity ON — 아키텍처별 처리량'),
+    margin: { l: 64, r: 56, t: 92, b: 56 },
+    xaxis: axis({ tickvals: TICKS, title: { text: '워커 수' }, range: [0, XMAX + 3] }),
+    yaxis: axis({ title: { text: '처리량 (M msg/s)' }, range: [0, ymax * 1.08] }),
+    shapes: m.shapes.concat(smtShape('x')),
+    annotations: dedupeLabels(ends, ymax * 1.08).concat(m.notes),
+    hovermode: 'x unified',
+  }), CONFIG);
+})();
+
+// ── 4. Affinity ON 변화율 (워커 수별, CPU별) ──
+(function () {
+  const traces = [];
+  ['target', 'reference'].forEach(hw => {
+    const off = D.scaling[hw].off.percore, on = D.scaling[hw].on.percore;
+    const xs = Object.keys(on).map(Number).filter(n => off[n]).sort((a, b) => a - b);
+    traces.push({ type: 'bar', name: LABEL[hw], x: xs.map(String), y: xs.map(n => (on[n] / off[n] - 1) * 100),
+      marker: { color: COLOR[hw], cornerradius: 4 },
+      hovertemplate: LABEL[hw] + ' · %{x}워커<br>%{y:+.1f}%<extra></extra>' });
+  });
+  const cats = TICKS.map(String);
+  Plotly.newPlot('chart-affinity', traces, baseLayout({
+    title: title('Per-core 처리량 — affinity ON 변화율 (OFF 대비)'),
+    barmode: 'group', bargap: 0.35, bargroupgap: 0.12,
+    xaxis: axis({ type: 'category', categoryorder: 'array', categoryarray: cats, title: { text: '워커 수' } }),
+    yaxis: axis({ title: { text: '변화율 (%)' }, zeroline: true, zerolinecolor: 'rgba(255,255,255,0.35)', ticksuffix: '%' }),
+    hovermode: 'closest',
+  }), CONFIG);
+})();
+
+// ── 5/6. 코어 간 통신 ──
+function crossChart(id, key, scale, unit, ttl, digits) {
+  const traces = ['target', 'reference'].map(hw => ({
+    type: 'bar', name: LABEL[hw], x: ['affinity OFF', 'affinity ON'],
+    y: ['off', 'on'].map(m => D.cross[hw][m][key] == null ? null : D.cross[hw][m][key] / scale),
+    marker: { color: COLOR[hw], cornerradius: 4 },
+    text: ['off', 'on'].map(m => D.cross[hw][m][key] == null ? '' : (D.cross[hw][m][key] / scale).toFixed(digits)),
+    textposition: 'outside', textfont: { color: INK, size: 11 }, cliponaxis: false,
+    hovertemplate: LABEL[hw] + ' · %{x}<br>%{y:.' + digits + 'f} ' + unit + '<extra></extra>' }));
+  Plotly.newPlot(id, traces, baseLayout({
+    title: title(ttl), barmode: 'group', bargap: 0.45, bargroupgap: 0.12,
+    xaxis: axis({}), yaxis: axis({ title: { text: unit }, rangemode: 'tozero' }),
+    margin: { l: 60, r: 20, t: 80, b: 40 },
+  }), CONFIG);
+}
+crossChart('chart-rtt', 'rtt_ns', 1000, 'µs', '왕복 지연 (RTT) — 낮을수록 좋음', 2);
+crossChart('chart-post', 'post_ips', 1e6, 'M msg/s', 'Post 처리량 — 높을수록 좋음', 2);
+
+// ── 7. 컴포넌트 속도 배수 ──
+(function () {
+  const g = D.components.slice().sort((a, b) => a.ratio - b.ratio);
+  const colors = g.map(r => r.ratio >= 1 ? COLOR.target : COLOR.reference);
+  const lo = Math.min(0.5, ...g.map(r => r.ratio)) * 0.9, hi = Math.max(2, ...g.map(r => r.ratio)) * 1.15;
+  // 막대는 1×에서 시작 (base=1, 길이=배수-1) — 로그 축에서 좌우 대칭
+  Plotly.newPlot('chart-components', [{
+    type: 'bar', orientation: 'h', y: g.map(r => r.component), x: g.map(r => r.ratio - 1), base: 1,
+    marker: { color: colors, cornerradius: 4 },
+    text: g.map(r => r.ratio.toFixed(2) + '×'), textposition: 'outside', textfont: { color: INK, size: 11 },
+    cliponaxis: false,
+    customdata: g.map(r => [r.ratio, r.n]),
+    hovertemplate: '%{y}<br>%{customdata[0]:.2f}× (%{customdata[1]}개 측정 기하평균)<extra></extra>',
+    showlegend: false,
+  }], baseLayout({
+    title: title(LABEL.target + ' 속도 배수 (' + LABEL.reference + ' = 1×)'),
+    margin: { l: 190, r: 60, t: 56, b: 48 }, bargap: 0.4,
+    xaxis: axis({ type: 'log', range: [Math.log10(lo), Math.log10(hi)], tickvals: [0.5, 0.75, 1, 1.5, 2, 3, 4],
+      ticktext: ['0.5×', '0.75×', '1×', '1.5×', '2×', '3×', '4×'], title: { text: '속도 배수 (로그 축)' } }),
+    yaxis: axis({ automargin: true, tickfont: { color: INK, size: 12 } }),
+    shapes: [{ type: 'line', xref: 'x', yref: 'paper', x0: 1, x1: 1, y0: 0, y1: 1,
+      line: { color: 'rgba(255,255,255,0.4)', width: 1 } }],
+  }), CONFIG);
+})();
+
+// ── 사이드바 활성 표시 ──
+(function () {
+  const items = document.querySelectorAll('.nav-item');
+  const obs = new IntersectionObserver(es => es.forEach(e => {
+    if (!e.isIntersecting) return;
+    items.forEach(i => i.classList.toggle('active', i.getAttribute('href') === '#' + e.target.id));
+  }), { rootMargin: '-80px 0px -60% 0px' });
+  document.querySelectorAll('section[id]').forEach(s => obs.observe(s));
+})();
+
+</script>
+</body>
+</html>

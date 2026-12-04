@@ -1,0 +1,179 @@
+{
+  "context": {
+    "date": "2026-12-04T21:34:30+09:00",
+    "host_name": "DESKTOP-834FLN9",
+    "executable": "C:/Users/user/.workspace/apex_pipeline\\apex_core\\bin\\release\\bench_ring_buffer.exe",
+    "num_cpus": 32,
+    "mhz_per_cpu": 4300,
+    "caches": [
+      {
+        "type": "Data",
+        "level": 1,
+        "size": 49152,
+        "num_sharing": 2
+      },
+      {
+        "type": "Instruction",
+        "level": 1,
+        "size": 32768,
+        "num_sharing": 2
+      },
+      {
+        "type": "Unified",
+        "level": 2,
+        "size": 1048576,
+        "num_sharing": 2
+      },
+      {
+        "type": "Unified",
+        "level": 3,
+        "size": 33554432,
+        "num_sharing": 16
+      }
+    ],
+    "load_avg": [],
+    "library_version": "v1.9.4",
+    "library_build_type": "release",
+    "json_schema_version": 1,
+    "logical_cores": "32",
+    "physical_cores": "16",
+    "total_ram_mb": "31936"
+  },
+  "benchmarks": [
+    {
+      "name": "BM_RingBuffer_WriteRead/64",
+      "family_index": 0,
+      "per_family_instance_index": 0,
+      "run_name": "BM_RingBuffer_WriteRead/64",
+      "run_type": "iteration",
+      "repetitions": 1,
+      "repetition_index": 0,
+      "threads": 1,
+      "iterations": 89600000,
+      "real_time": 7.7358962053608584e+00,
+      "cpu_time": 7.6729910714285712e+00,
+      "time_unit": "ns",
+      "bytes_per_second": 8.3409454545454550e+09
+    },
+    {
+      "name": "BM_RingBuffer_WriteRead/512",
+      "family_index": 0,
+      "per_family_instance_index": 1,
+      "run_name": "BM_RingBuffer_WriteRead/512",
+      "run_type": "iteration",
+      "repetitions": 1,
+      "repetition_index": 0,
+      "threads": 1,
+      "iterations": 64000000,
+      "real_time": 1.0003101562503502e+01,
+      "cpu_time": 1.0009765625000000e+01,
+      "time_unit": "ns",
+      "bytes_per_second": 5.1150048780487808e+10
+    },
+    {
+      "name": "BM_RingBuffer_WriteRead/4096",
+      "family_index": 0,
+      "per_family_instance_index": 2,
+      "run_name": "BM_RingBuffer_WriteRead/4096",
+      "run_type": "iteration",
+      "repetitions": 1,
+      "repetition_index": 0,
+      "threads": 1,
+      "iterations": 37333333,
+      "real_time": 1.8967781419359266e+01,
+      "cpu_time": 1.9252232314752074e+01,
+      "time_unit": "ns",
+      "bytes_per_second": 2.1275454882504349e+11
+    },
+    {
+      "name": "BM_RingBuffer_Linearize/64",
+      "family_index": 1,
+      "per_family_instance_index": 0,
+      "run_name": "BM_RingBuffer_Linearize/64",
+      "run_type": "iteration",
+      "repetitions": 1,
+      "repetition_index": 0,
+      "threads": 1,
+      "iterations": 56000000,
+      "real_time": 1.2071301785713981e+01,
+      "cpu_time": 1.1997767857142858e+01,
+      "time_unit": "ns",
+      "bytes_per_second": 5.3343255813953485e+09
+    },
+    {
+      "name": "BM_RingBuffer_Linearize/512",
+      "family_index": 1,
+      "per_family_instance_index": 1,
+      "run_name": "BM_RingBuffer_Linearize/512",
+      "run_type": "iteration",
+      "repetitions": 1,
+      "repetition_index": 0,
+      "threads": 1,
+      "iterations": 44800000,
+      "real_time": 1.5731234374994431e+01,
+      "cpu_time": 1.5694754464285714e+01,
+      "time_unit": "ns",
+      "bytes_per_second": 3.2622364444444443e+10
+    },
+    {
+      "name": "BM_RingBuffer_Linearize/4096",
+      "family_index": 1,
+      "per_family_instance_index": 2,
+      "run_name": "BM_RingBuffer_Linearize/4096",
+      "run_type": "iteration",
+      "repetitions": 1,
+      "repetition_index": 0,
+      "threads": 1,
+      "iterations": 24888889,
+      "real_time": 2.8067082463994975e+01,
+      "cpu_time": 2.8250557909595724e+01,
+      "time_unit": "ns",
+      "bytes_per_second": 1.4498828706702222e+11
+    },
+    {
+      "name": "BM_NaiveBuffer_CopyWrite/64",
+      "family_index": 2,
+      "per_family_instance_index": 0,
+      "run_name": "BM_NaiveBuffer_CopyWrite/64",
+      "run_type": "iteration",
+      "repetitions": 1,
+      "repetition_index": 0,
+      "threads": 1,
+      "iterations": 34461538,
+      "real_time": 1.9655065888237981e+01,
+      "cpu_time": 1.9496373028969280e+01,
+      "time_unit": "ns",
+      "bytes_per_second": 3.2826618522790699e+09
+    },
+    {
+      "name": "BM_NaiveBuffer_CopyWrite/512",
+      "family_index": 2,
+      "per_family_instance_index": 1,
+      "run_name": "BM_NaiveBuffer_CopyWrite/512",
+      "run_type": "iteration",
+      "repetitions": 1,
+      "repetition_index": 0,
+      "threads": 1,
+      "iterations": 26352941,
+      "real_time": 2.6711269152087986e+01,
+      "cpu_time": 2.6681082767953679e+01,
+      "time_unit": "ns",
+      "bytes_per_second": 1.9189626015288887e+10
+    },
+    {
+      "name": "BM_NaiveBuffer_CopyWrite/4096",
+      "family_index": 2,
+      "per_family_instance_index": 2,
+      "run_name": "BM_NaiveBuffer_CopyWrite/4096",
+      "run_type": "iteration",
+      "repetitions": 1,
+      "repetition_index": 0,
+      "threads": 1,
+      "iterations": 17230769,
+      "real_time": 4.0944846976929405e+01,
+      "cpu_time": 4.0806362153656636e+01,
+      "time_unit": "ns",
+      "bytes_per_second": 1.0037650463857777e+11
+    }
+  ]
+}

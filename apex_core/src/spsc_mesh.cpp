@@ -56,6 +56,7 @@ size_t SpscMesh::drain_all_for(uint32_t dst_core, const std::function<void(uint3
             break;
 
         auto& q = queue(src, dst_core);
+        size_t drained = 0;
         while (total < batch_limit)
         {
             auto msg = q.try_dequeue();
@@ -68,10 +69,13 @@ size_t SpscMesh::drain_all_for(uint32_t dst_core, const std::function<void(uint3
                 dispatch(dst_core, *msg);
             }
             ++total;
+            ++drained;
         }
 
-        // Notify waiting producer for this queue
-        q.notify_producer_if_waiting();
+        // Wake a producer waiting on this queue. Only a pass that freed slots needs to:
+        // a producer waits on a full queue, and the pass that drains it notifies.
+        if (drained > 0)
+            q.notify_producer_if_waiting();
     }
 
     // Advance rotating start for next drain cycle

@@ -8,6 +8,8 @@ Apex Core 벤치마크 결과를 시각화하여 PDF 보고서로 생성하는 �
 ```
 apex_tools/benchmark/report/
 ├── generate_benchmark_report.py   ← 보고서 생성 스크립트
+├── generate_hardware_comparison.py ← 하드웨어 2대 비교 보고서
+├── generate_readme_chart.py       ← README 대문 차트 (PNG)
 ├── requirements.txt               ← Python 의존성
 └── README.md                      ← 이 문서
 
@@ -54,6 +56,19 @@ python apex_tools/benchmark/report/generate_benchmark_report.py \
 
 - `report/benchmark_report.pdf` — ~10페이지 PDF 보고서
 - `report/charts/*.png` — 14개 차트 이미지 (PDF에 포함됨)
+
+### README 대문 차트
+
+`generate_readme_chart.py`가 하드웨어 비교 보고서의 배치 워크로드 차트(affinity ON)와 같은 데이터·색으로 README 차트를 그린다. 랜딩 페이지도 같은 이미지를 쓴다.
+
+```bash
+python apex_tools/benchmark/report/generate_readme_chart.py \
+    --data docs/apex_core/benchmark/v0.6.5.0/R9-9950X-16C32T/data \
+    --output docs/apex_core/benchmark/architecture_scaling.png \
+    --output docs/gh-pages/benchmark/images/architecture_scaling.png
+```
+
+다시 그리면 README의 `architecture_scaling.png?v=N` 숫자를 올린다 (GitHub 이미지 캐시).
 
 ## PDF 보고서 구성
 

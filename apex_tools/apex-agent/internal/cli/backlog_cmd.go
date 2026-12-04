@@ -345,40 +345,43 @@ func backlogExportCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "export",
 		Short: "DB → docs/BACKLOG.json 동기화",
-		Long: `DB 내용을 docs/BACKLOG.json에 직접 씁니다.
---stdout 플래그로 JSON을 stdout에 출력합니다 (디버깅용).`,
+		Long: `현재 docs/BACKLOG.json을 DB에 먼저 import한 뒤 DB 내용을 그 파일에 씁니다.
+--stdout 플래그로 DB 내용만 stdout에 출력합니다 (디버깅용, import·파일 쓰기 없음).`,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			// IPC로 데몬에서 export JSON을 가져옴
-			resp, err := sendBacklogRequest("export", nil)
-			if err != nil {
-				return fmt.Errorf("daemon unavailable: %w", err)
-			}
-			if resp.Error != "" {
-				return fmt.Errorf("backlog export: %s", resp.Error)
-			}
-			var result struct {
-				Content string `json:"content"`
-			}
-			if err := json.Unmarshal(resp.Data, &result); err != nil {
-				return fmt.Errorf("parse response: %w", err)
-			}
-
 			if stdout {
-				fmt.Fprint(os.Stdout, result.Content)
+				content, err := requestBacklogExport(map[string]any{})
+				if err != nil {
+					return err
+				}
+				fmt.Fprint(os.Stdout, content)
 				return nil
 			}
 
-			// 기본: 파일 직접 쓰기
 			root, err := projectRoot()
 			if err != nil {
 				return fmt.Errorf("프로젝트 루트를 찾을 수 없습니다: %w", err)
+			}
+
+			// import-first: 파일에만 있는 항목(새 머신 DB 등)이 export에서 빠지지 않게
+			// 현재 파일을 같이 보낸다. merge 파이프라인의 SyncExport와 같은 동작 (BACKLOG-272)
+			readDoc := func(name string) string {
+				data, _ := os.ReadFile(filepath.Join(root, "docs", name))
+				return string(data)
+			}
+			content, err := requestBacklogExport(map[string]any{
+				"json_data":      readDoc("BACKLOG.json"),
+				"legacy_md":      readDoc("BACKLOG.md"),
+				"legacy_history": readDoc("BACKLOG_HISTORY.md"),
+			})
+			if err != nil {
+				return err
 			}
 
 			jsonPath := filepath.Join(root, "docs", "BACKLOG.json")
 			if mkErr := os.MkdirAll(filepath.Join(root, "docs"), 0o755); mkErr != nil {
 				return mkErr
 			}
-			if writeErr := os.WriteFile(jsonPath, []byte(result.Content), 0o644); writeErr != nil {
+			if writeErr := os.WriteFile(jsonPath, []byte(content), 0o644); writeErr != nil {
 				return writeErr
 			}
 
@@ -397,6 +400,24 @@ func backlogExportCmd() *cobra.Command {
 
 	cmd.Flags().BoolVar(&stdout, "stdout", false, "stdout 출력 (디버깅용, 파일 쓰기 안 함)")
 	return cmd
+}
+
+// requestBacklogExport asks the daemon for the export JSON.
+func requestBacklogExport(params map[string]any) (string, error) {
+	resp, err := sendBacklogRequest("export", params)
+	if err != nil {
+		return "", fmt.Errorf("daemon unavailable: %w", err)
+	}
+	if resp.Error != "" {
+		return "", fmt.Errorf("backlog export: %s", resp.Error)
+	}
+	var result struct {
+		Content string `json:"content"`
+	}
+	if err := json.Unmarshal(resp.Data, &result); err != nil {
+		return "", fmt.Errorf("parse response: %w", err)
+	}
+	return result.Content, nil
 }
 
 // ── backlog update ──

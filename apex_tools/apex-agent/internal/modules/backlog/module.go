@@ -52,6 +52,14 @@ type syncImportParams struct {
 	JSONData string `json:"json_data"`
 }
 
+// exportParams carries the current backlog files for import-first. All empty
+// (e.g. export --stdout) exports the DB as it is.
+type exportParams struct {
+	JSONData      string `json:"json_data"`
+	LegacyMD      string `json:"legacy_md"`
+	LegacyHistory string `json:"legacy_history"`
+}
+
 // Module implements the daemon.Module interface for backlog management.
 type Module struct {
 	manager *Manager
@@ -231,7 +239,7 @@ func (m *Module) RegisterRoutes(reg daemon.RouteRegistrar) {
 	reg.Handle("resolve", daemon.Typed(m.handleResolve))
 	reg.Handle("check", daemon.Typed(m.handleCheck))
 	reg.Handle("next-id", daemon.NoParams(m.handleNextID))
-	reg.Handle("export", daemon.NoParams(m.handleExport))
+	reg.Handle("export", m.handleExport) // params optional (nil → DB only)
 	reg.Handle("release", daemon.Typed(m.handleRelease))
 	reg.Handle("update", daemon.Typed(m.handleUpdate))
 	reg.Handle("fix", daemon.Typed(m.handleFix))
@@ -302,8 +310,18 @@ func (m *Module) handleNextID(ctx context.Context, _ string) (any, error) {
 	return map[string]int{"id": id}, nil
 }
 
-func (m *Module) handleExport(ctx context.Context, _ string) (any, error) {
-	out, err := m.manager.ExportJSON(ctx)
+// handleExport imports the files the caller sent, then exports, in one TX —
+// the same as the merge pipeline, so a DB missing items (fresh machine) cannot
+// drop them from BACKLOG.json (BACKLOG-272). Params are optional, so it keeps
+// the raw HandlerFunc signature.
+func (m *Module) handleExport(ctx context.Context, params json.RawMessage, _ string) (any, error) {
+	var p exportParams
+	if len(params) > 0 && string(params) != "null" {
+		if err := json.Unmarshal(params, &p); err != nil {
+			return nil, fmt.Errorf("backlog.export: decode params: %w", err)
+		}
+	}
+	out, _, err := m.manager.SafeExportJSON(ctx, []byte(p.JSONData), p.LegacyMD, p.LegacyHistory)
 	if err != nil {
 		return nil, err
 	}

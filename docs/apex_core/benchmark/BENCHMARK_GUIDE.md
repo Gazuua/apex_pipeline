@@ -4,8 +4,26 @@
 
 - [ ] 다른 프로그램 종료 (브라우저, IDE 등 — CPU 경합 방지)
 - [ ] 전원 설정: "고성능" 모드 (노트북은 배터리 절약 모드에서 터보 부스트가 제한됨)
-- [ ] Release 빌드 확인 (`apex-agent queue build release`)
+- [ ] 컴파일러 고정: 비교 대상 측정과 같은 MSVC (현재 기준 **19.44**). 새 머신 셋업은 아래 § 새 머신 셋업 참조
+- [ ] Release 빌드 + ctest 전부 통과 확인 (`apex-agent queue build release`) — 테스트가 실패한 바이너리로 측정하지 않는다
 - [ ] 벤치마크 실행 파일이 최신인지 확인 (`bin/release/bench_*.exe` 타임스탬프)
+
+## 새 머신 셋업 (Windows)
+
+R9 9950X 측정(2026-12) 때 정리한 절차. 핵심은 **기준 측정과 같은 컴파일러로 의존성까지 빌드**하는 것이다.
+
+1. **Visual Studio Build Tools** (2022 또는 2026) + **MSVC v143 14.44** 컴포넌트
+   - VS 2026 기본 툴셋 MSVC 14.52(cl 19.52)는 release(/O2)에서 코루틴 안 `boost::unordered_flat_map::find`를 오컴파일한다 (BACKLOG-266). release ctest 6건 실패, `MessageDispatcher::dispatch`가 등록된 핸들러를 못 찾는다
+   - 설치: `setup.exe modify --installPath "<BuildTools 경로>" --add Microsoft.VisualStudio.Component.VC.14.44.17.14.x86.x64 --passive` (관리자 권한)
+2. **vcpkg**: `VCPKG_ROOT`를 명시한다. vcvarsall이 VS 번들 vcpkg로 덮어쓰지만 `build-preflight.bat`이 원래 값을 복원한다
+   - vcpkg가 CMake 4.4+를 쓰는 버전(2026-07 이후)이면 baseline의 benchmark 포트가 configure에서 실패한다 (BACKLOG-265). 우회: `git -C %VCPKG_ROOT% switch -c pin/cmake-4.3 1542813f40` 후 `bootstrap-vcpkg.bat`
+3. **툴셋 고정**: 저장소의 overlay triplet `cmake/vcpkg-triplets/msvc-14.44`로 의존성도 14.44로 빌드한다. CI msvc-release도 같은 파일을 쓴다
+4. **환경 변수** (빌드·벤치마크 셸): `APEX_VCVARS_VER=14.44` (`build-preflight.bat`이 `vcvarsall -vcvars_ver`로 전달), `VCPKG_OVERLAY_TRIPLETS=<저장소>\cmake\vcpkg-triplets\msvc-14.44`
+5. **의존성 선설치**: 전체 재빌드는 포트 하나가 2분 넘게 출력 없이 돌 수 있어 `queue build` 워치독에 걸린다. 프로젝트 루트에서 직접 설치해 둔다
+   ```powershell
+   & "$env:VCPKG_ROOT\vcpkg.exe" install --triplet x64-windows --x-install-root=vcpkg_installed --overlay-triplets=cmake/vcpkg-triplets/msvc-14.44
+   ```
+6. 툴셋을 바꿨으면 `build/Windows/release`를 지우고 다시 configure (CMake가 컴파일러 경로를 캐시한다)
 
 ## 알려진 함정
 
@@ -25,9 +43,27 @@
 메인 스레드도 워커로 참여시키면 cpu_time이 합리적인 값으로 채워진다.
 
 ### 벤치마크 워커 수 설정
-물리 코어 수에 맞춰 워커를 배치한다. HyperThreading 영역(물리 코어 초과)에서는
-확장률이 완만해지므로, **물리 코어 범위가 선형 확장의 최적 구간**이다.
-현재 i5-9300H(4물리/8논리)에서는 1~4워커가 최적.
+스케일링 벤치마크(`architecture_comparison`, `scaling_diagnostics`)는 `bench_scaling_points.hpp`가
+워커 수를 정한다: 모든 머신 공통 {1,2,3,4,8,16} + 논리 코어 이내의 {6,12,24,32} + 물리·논리 코어 수.
+머신 간 비교는 공통 포인트로 하고, 나머지는 곡선 해상도용이다.
+HyperThreading/SMT 영역(물리 코어 초과)에서는 확장률이 완만해지므로 **물리 코어 범위가 선형 확장 구간**이다.
+
+### Per-core 확장률 해석
+`*_Stateful`은 메시지마다 asio::post를 하고, 세션 맵 준비·해제와 스레드 생성·join까지 잰다.
+Windows io_context는 IOCP라 post·실행마다 커널 호출과 핸들러 할당이 붙어, 이 값은 아키텍처보다 이벤트 루프 경로의 확장성을 보여 준다.
+v0.6.5 이전 측정과 비교할 때만 쓴다.
+
+아키텍처 확장성은 `*_Batched`로 본다. post 하나에 메시지 1,024개(CoreEngine drain 한도)를 담고, 준비를 마친 워커를 동시에 출발시켜 병렬 구간만 잰다.
+세션 상태는 캐시 라인에 맞춘다. 워커들이 같은 힙에서 동시에 맵을 만들면 서로 다른 워커의 노드가 캐시 라인을 나눠 쓸 수 있다(false sharing).
+`BM_PerCore_Batched64`는 묶음 크기 영향을 보는 참고값, `bench_scaling_diagnostics`는 메시지마다 post(`ParallelPhase`)와 asio 없는 연산만(`ComputeOnly`)이다.
+
+### 측정 잡음
+스케일링 벤치는 마지막 워커가 끝날 때까지를 잰다. 워커 하나만 느려져도 전체 값이 떨어진다.
+- **affinity OFF는 실행마다 다르다.** Windows가 워커 둘을 한 물리 코어의 두 논리 코어(SMT 형제)에 놓는 실행이 있고, 그러면 3워커부터 워커당 처리량이 절반이 된다(R9 9950X, 같은 날 실행 사이에서도 갈림). 확장성은 affinity ON 값으로 판단한다.
+- **affinity 적용 여부는 로그로 확인한다.** 실행 로그 첫머리에 `Affinity: ON (16 physical cores)`가 찍혀야 한다. PowerShell에서 `$x = if (...) { @('--affinity=on') } else { @() }`처럼 만든 인자는 문자열로 풀려 스플래팅(`@x`)이 깨지고, 플래그 없이 OFF로 돈다.
+
+`run_all_benchmarks.ps1`은 이 두 벤치를 5회 반복(`--benchmark_repetitions=5`)으로 돌리고, 보고서는 중앙값을 쓴다.
+순서 섞기(`--benchmark_enable_random_interleaving`)는 쓰지 않는다. 반복이 다 끝나야 결과를 찍어서, 출력 없이 2분이 지나면 프로세스를 죽이는 queue watchdog에 걸린다.
 
 ## 아키텍처 비교 벤치마크 설계 원칙
 
@@ -84,17 +120,20 @@ python apex_tools/benchmark/report/generate_benchmark_report.py \
 ```
 
 ### GitHub Pages 갱신
-보고서 HTML이 변경되면 gh-pages 브랜치도 갱신해야 한다:
+gh-pages 소스는 main의 `docs/gh-pages/`에 미러로 둔다. 하드웨어별 보고서는
+`benchmark/{version}/{hardware}/standard.html`(표준 보고서)과 `report.html`(비교 보고서)로 올리고,
+허브 `benchmark/index.html`의 해당 버전 카드에 링크를 추가한다.
+
+1. main 미러 갱신: `docs/gh-pages/benchmark/` (허브 + 새 보고서) — 기능 브랜치 PR에 포함
+2. gh-pages 브랜치 반영: 작업 브랜치를 건드리지 않도록 임시 워크트리에서 커밋한다
 ```bash
-git checkout gh-pages
-git checkout main -- docs/apex_core/benchmark/architecture_comparison.html \
-                     docs/apex_core/benchmark/report/benchmark_report.html
-cp docs/apex_core/benchmark/architecture_comparison.html benchmark/index.html
-cp docs/apex_core/benchmark/report/benchmark_report.html benchmark/report.html
-git add benchmark/
-git commit -m "deploy: benchmark reports update"
-git push origin gh-pages
-git checkout main  # 또는 원래 브랜치
+git fetch origin gh-pages
+git worktree add --detach <임시 경로> origin/gh-pages
+cp -r docs/gh-pages/benchmark/. <임시 경로>/benchmark/
+git -C <임시 경로> add benchmark
+git -C <임시 경로> commit -m "deploy: ..."
+git -C <임시 경로> push origin HEAD:gh-pages
+git worktree remove <임시 경로>
 ```
 
 ## Affinity 벤치마크
@@ -120,10 +159,27 @@ apex-agent queue benchmark apex_core/bin/release/bench_architecture_comparison.e
 ### 원클릭 실행 스크립트
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File apex_tools/benchmark/run_all_benchmarks.ps1 [-Version v0.6.5.0] [-Hardware i7-14700-20C28T]
+powershell -ExecutionPolicy Bypass -File apex_tools/benchmark/run_all_benchmarks.ps1 -Hardware R9-9950X-16C32T [-Version v0.6.5.0] [-SkipBuild] [-Force]
 ```
 
-빌드 → micro 9개 → integration OFF 5개 → integration ON 3개 순차 실행. 결과는 `docs/apex_core/benchmark/{version}/{hardware}/data/`에 저장.
+빌드 → micro 10개 → integration OFF 6개 → integration ON 6개 순차 실행. 결과는 `docs/apex_core/benchmark/{version}/{hardware}/data/`에 저장.
+`-Hardware`는 필수이고, 결과 폴더에 JSON이 이미 있으면 `-Force` 없이는 중단한다 (다른 머신 데이터 덮어쓰기 방지).
+`metadata.json`은 실행 후에 작성한다.
+
+### 하드웨어 비교 보고서
+
+같은 버전을 두 머신에서 잰 결과를 비교한다 (스케일링, 확장 한계 분해, 아키텍처, affinity, 코어 간 통신, 컴포넌트).
+
+```bash
+python apex_tools/benchmark/report/generate_hardware_comparison.py \
+    --data-dir=docs/apex_core/benchmark --version=v0.6.5.0 \
+    --target=R9-9950X-16C32T --reference=i7-14700-20C28T \
+    --target-label "R9 9950X" --reference-label "i7-14700" \
+    --analysis=docs/apex_core/benchmark/v0.6.5.0/R9-9950X-16C32T/comparison_analysis.json \
+    --output=docs/apex_core/benchmark/v0.6.5.0/R9-9950X-16C32T/benchmark_report.html
+```
+
+분석 JSON 키: `summary`, `method`, `scaling`, `diagnostics`, `architecture`, `affinity`, `cross_core`, `components`, `conclusion` (문자열 또는 문자열 배열).
 
 ## 향후 실측 계획
 
