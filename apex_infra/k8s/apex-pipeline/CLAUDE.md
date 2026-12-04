@@ -192,6 +192,12 @@ helm uninstall apex-infra -n apex-infra
 | bitnami/redis (x4 alias) | `~21.x` | 캐시 |
 | bitnami/postgresql | `~16.x` | RDBMS |
 
+### 이미지 출처
+
+- Bitnami는 버전 태그 이미지를 Docker Hub `bitnami/`(BACKLOG-216)와 ECR Public(BACKLOG-273)에서 차례로 지웠다. 지금은 같은 태그가 남은 `docker.io/bitnamilegacy`를 쓴다 (`values.yaml`의 `image.registry`·`image.repository`, pgbouncer는 `charts/pgbouncer/values.yaml`)
+- legacy는 갱신되지 않는 동결 이미지다. chart 버전을 올리면 새 기본 태그가 legacy에 없을 수 있으므로, 올리기 전에 태그 존재부터 확인
+- 공식 이미지로의 이전은 BACKLOG-274
+
 ### 버전 업그레이드 방법
 
 1. 릴리스 노트 확인: https://github.com/bitnami/charts/releases
