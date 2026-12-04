@@ -190,8 +190,9 @@ func ParseBacklogHistoryMD(content string) ([]BacklogItem, error) {
 }
 
 // ImportItems inserts or updates parsed items in the database.
-// New items are inserted; existing items have metadata updated
-// (severity, timeframe, scope, type, description, related, position).
+// New items are inserted as the file has them, timestamps included; existing
+// items have metadata updated (severity, timeframe, scope, type, description,
+// related, position) and timestamps lost by an older import restored.
 // Status is NEVER overwritten for existing items — DB is the single source of
 // truth for status. Status changes go through CLI only (resolve/release/handoff).
 func (mgr *Manager) ImportItems(ctx context.Context, items []BacklogItem) (int, error) {
@@ -202,16 +203,16 @@ func (mgr *Manager) ImportItems(ctx context.Context, items []BacklogItem) (int, 
 			return count, err
 		}
 
+		// RESOLVED items without resolved_at are stored as "imported".
+		if item.Status == StatusResolved && item.ResolvedAt == "" {
+			item.ResolvedAt = "imported"
+		}
+
 		if !exists {
-			// New item — insert.
-			// add() already sets status, resolution, and resolved_at from the item.
-			// For RESOLVED items without resolved_at, populate it before insertion.
-			// RESOLVED history items may have no timeframe; a fresh DB (new machine)
-			// must still be able to restore them, or export would drop them.
-			if item.Status == StatusResolved && item.ResolvedAt == "" {
-				item.ResolvedAt = "imported"
-			}
-			if err := mgr.add(ctx, &item, item.Status == StatusResolved); err != nil {
+			// New item — insert as the file has it: status, resolution, resolved_at,
+			// timestamps, and no timeframe for RESOLVED history items. A fresh DB
+			// (new machine) must restore the file exactly, or export rewrites it.
+			if err := mgr.add(ctx, &item, true); err != nil {
 				return count, fmt.Errorf("import #%d: %w", item.ID, err)
 			}
 			count++
@@ -220,6 +221,9 @@ func (mgr *Manager) ImportItems(ctx context.Context, items []BacklogItem) (int, 
 
 		// Existing item — update metadata only, never touch status.
 		// Status is owned exclusively by DB (changed via CLI: resolve/release/handoff).
+		if err := mgr.restoreImportTimestamps(ctx, item); err != nil {
+			return count, err
+		}
 		if err := mgr.UpdateFromImport(ctx, item.ID, item.Title, item.Severity, item.Timeframe,
 			item.Scope, item.Type, item.Description, item.Related, item.Position, item.UpdatedAt); err != nil {
 			return count, fmt.Errorf("update #%d: %w", item.ID, err)

@@ -194,10 +194,10 @@ func TestImportItems_Basic(t *testing.T) {
 	}
 }
 
-// A fresh DB (new machine) must restore RESOLVED history items exported without a
-// timeframe. Before the fix the first such item aborted the import, so export-first
-// merges were blocked and the DB kept only the items imported before it.
-func TestImportItems_ResolvedWithoutTimeframe(t *testing.T) {
+// A fresh DB (new machine) must restore RESOLVED history items with legacy values
+// (no timeframe, retired scope). Before the fix the first such item aborted the
+// import, so merges were blocked and the DB kept only the items imported before it.
+func TestImportItems_ResolvedHistoryLegacyValues(t *testing.T) {
 	s, err := store.Open(":memory:")
 	if err != nil {
 		t.Fatal(err)
@@ -212,7 +212,7 @@ func TestImportItems_ResolvedWithoutTimeframe(t *testing.T) {
 	}
 
 	items := []BacklogItem{
-		{ID: 1, Title: "Old done", Severity: "MINOR", Timeframe: "", Scope: "DOCS", Type: "DOCS", Description: "history", Status: StatusResolved, Resolution: "FIXED"},
+		{ID: 1, Title: "Old done", Severity: "MINOR", Timeframe: "", Scope: "CI, E2E", Type: "DOCS", Description: "history", Status: StatusResolved, Resolution: "FIXED"},
 		{ID: 2, Title: "Next", Severity: "MAJOR", Timeframe: "NOW", Scope: "CORE", Type: "BUG", Description: "open", Status: "OPEN"},
 	}
 	count, err := mod.manager.ImportItems(context.Background(), items)
@@ -226,17 +226,89 @@ func TestImportItems_ResolvedWithoutTimeframe(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Get item 1: %v", err)
 	}
-	if item.Timeframe != "" || item.Status != StatusResolved {
-		t.Errorf("item 1 = (timeframe %q, status %q), want (\"\", RESOLVED)", item.Timeframe, item.Status)
+	if item.Timeframe != "" || item.Scope != "CI, E2E" || item.Status != StatusResolved {
+		t.Errorf("item 1 = (timeframe %q, scope %q, status %q), want the file's", item.Timeframe, item.Scope, item.Status)
 	}
 
-	// OPEN items still need a timeframe, from import or CLI.
-	open := []BacklogItem{{ID: 3, Title: "No timeframe", Severity: "MINOR", Timeframe: "", Scope: "DOCS", Type: "DOCS", Description: "x", Status: "OPEN"}}
-	if _, err := mod.manager.ImportItems(context.Background(), open); err == nil {
-		t.Error("ImportItems accepted an OPEN item without timeframe")
+	// OPEN items are still validated, from import or CLI.
+	open := []BacklogItem{
+		{ID: 3, Title: "No timeframe", Severity: "MINOR", Timeframe: "", Scope: "DOCS", Type: "DOCS", Description: "x", Status: "OPEN"},
+		{ID: 4, Title: "Retired scope", Severity: "MINOR", Timeframe: "NOW", Scope: "E2E", Type: "DOCS", Description: "x", Status: "OPEN"},
+	}
+	for _, it := range open {
+		if _, err := mod.manager.ImportItems(context.Background(), []BacklogItem{it}); err == nil {
+			t.Errorf("ImportItems accepted OPEN item %q", it.Title)
+		}
 	}
 	if err := mod.manager.Add(context.Background(), &BacklogItem{Title: "cli", Severity: "MINOR", Scope: "DOCS", Type: "DOCS", Status: StatusResolved}); err == nil {
 		t.Error("Add accepted an item without timeframe")
+	}
+}
+
+// A new item keeps the file's created_at/updated_at; CLI add ignores them.
+func TestImportItems_KeepsFileTimestamps(t *testing.T) {
+	s, mgr := setupExportTestDB(t)
+	defer s.Close()
+	ctx := context.Background()
+
+	items := []BacklogItem{{ID: 7, Title: "t", Severity: "MINOR", Timeframe: "NOW", Scope: "DOCS", Type: "DOCS",
+		Description: "d", Status: "OPEN", CreatedAt: "2026-03-01 09:00:00", UpdatedAt: "2026-03-02 10:00:00"}}
+	if _, err := mgr.ImportItems(ctx, items); err != nil {
+		t.Fatalf("ImportItems: %v", err)
+	}
+	got, err := mgr.Get(ctx, 7)
+	if err != nil {
+		t.Fatalf("Get: %v", err)
+	}
+	if got.CreatedAt != "2026-03-01 09:00:00" || got.UpdatedAt != "2026-03-02 10:00:00" {
+		t.Errorf("timestamps = (%q, %q), want the file's", got.CreatedAt, got.UpdatedAt)
+	}
+
+	cli := &BacklogItem{Title: "cli", Severity: "MINOR", Timeframe: "NOW", Scope: "DOCS", Type: "DOCS",
+		Description: "d", CreatedAt: "2000-01-01 00:00:00"}
+	if err := mgr.Add(ctx, cli); err != nil {
+		t.Fatalf("Add: %v", err)
+	}
+	got, _ = mgr.Get(ctx, cli.ID)
+	if got.CreatedAt == "2000-01-01 00:00:00" {
+		t.Error("Add took created_at from the caller")
+	}
+}
+
+// Rows an older import inserted with the import time get the file's timestamps
+// back: created_at always, updated_at only while the row still matches the file.
+func TestImportItems_RestoresLostTimestamps(t *testing.T) {
+	s, mgr := setupExportTestDB(t)
+	defer s.Close()
+	ctx := context.Background()
+
+	// Exported files always carry positions (Add assigns them from 1).
+	same := BacklogItem{ID: 1, Title: "same", Severity: "MINOR", Timeframe: "NOW", Scope: "DOCS", Type: "DOCS", Description: "d", Position: 1, Status: "OPEN"}
+	edited := BacklogItem{ID: 2, Title: "edited", Severity: "MINOR", Timeframe: "NOW", Scope: "DOCS", Type: "DOCS", Description: "local", Position: 2, Status: "OPEN"}
+	// Lossy restore: no timestamps → now.
+	if _, err := mgr.ImportItems(ctx, []BacklogItem{same, edited}); err != nil {
+		t.Fatalf("ImportItems (lossy): %v", err)
+	}
+	before, _ := mgr.Get(ctx, 2)
+
+	same.CreatedAt, same.UpdatedAt = "2026-03-01 09:00:00", "2026-03-02 10:00:00"
+	edited.CreatedAt, edited.UpdatedAt = "2026-03-01 09:00:00", "2026-03-02 10:00:00"
+	edited.Description = "file"
+	if _, err := mgr.ImportItems(ctx, []BacklogItem{same, edited}); err != nil {
+		t.Fatalf("ImportItems (file): %v", err)
+	}
+
+	got, _ := mgr.Get(ctx, 1)
+	if got.CreatedAt != same.CreatedAt || got.UpdatedAt != same.UpdatedAt {
+		t.Errorf("#1 timestamps = (%q, %q), want the file's", got.CreatedAt, got.UpdatedAt)
+	}
+	got, _ = mgr.Get(ctx, 2)
+	if got.CreatedAt != edited.CreatedAt {
+		t.Errorf("#2 created_at = %q, want the file's", got.CreatedAt)
+	}
+	if got.UpdatedAt != before.UpdatedAt || got.Description != "local" {
+		t.Errorf("#2 = (updated_at %q, description %q), want the local row kept (%q, \"local\")",
+			got.UpdatedAt, got.Description, before.UpdatedAt)
 	}
 }
 

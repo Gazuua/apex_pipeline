@@ -3,7 +3,9 @@
 package backlog
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"strings"
 	"testing"
 
@@ -436,5 +438,109 @@ func TestSafeExport_EmptyMDFiles(t *testing.T) {
 	// DB item should still be exported
 	if !strings.Contains(content, "### #1. Pre-existing") {
 		t.Error("exported content should contain pre-existing DB item")
+	}
+}
+
+// ── SafeExportJSON: restoring a fresh DB from BACKLOG.json (BACKLOG-272) ──
+
+// backlogFileFixture returns a BACKLOG.json with an OPEN item and a RESOLVED
+// history item as old files have them (no timeframe, retired scope E2E,
+// position 0), both with their own timestamps.
+// It is written directly, in ExportJSON's order and format, so it does not
+// depend on the import code under test.
+func backlogFileFixture(t *testing.T) []byte {
+	t.Helper()
+	data := BacklogJSON{NextID: 4, Items: []BacklogItem{
+		{ID: 3, Title: "open", Severity: "MAJOR", Timeframe: "NOW", Scope: "TOOLS", Type: "BUG",
+			Description: "o", Position: 1, Status: StatusOpen,
+			CreatedAt: "2026-03-01 09:00:00", UpdatedAt: "2026-03-02 10:00:00"},
+		{ID: 1, Title: "history", Severity: "MINOR", Timeframe: "", Scope: "CI, E2E", Type: "DOCS",
+			Description: "h", Position: 0, Status: StatusResolved, Resolution: "FIXED", ResolvedAt: "imported",
+			CreatedAt: "2026-02-01 09:00:00", UpdatedAt: "2026-02-02 10:00:00"},
+	}}
+	var buf bytes.Buffer
+	enc := json.NewEncoder(&buf)
+	enc.SetEscapeHTML(false)
+	enc.SetIndent("", "  ")
+	if err := enc.Encode(data); err != nil {
+		t.Fatalf("fixture encode: %v", err)
+	}
+	return buf.Bytes()
+}
+
+// A fresh DB (new machine) exports the file it restored from, byte for byte.
+func TestSafeExportJSON_FreshDBReproducesFile(t *testing.T) {
+	file := backlogFileFixture(t)
+	s, mgr := setupExportTestDB(t)
+	defer s.Close()
+
+	out, _, err := mgr.SafeExportJSON(context.Background(), file, "", "")
+	if err != nil {
+		t.Fatalf("SafeExportJSON: %v", err)
+	}
+	if string(out) != string(file) {
+		t.Errorf("export differs from the file\n got: %s\nwant: %s", out, file)
+	}
+}
+
+// A DB restored before the fix (timestamps = import time) exports the file
+// unchanged once it imports the file again.
+func TestSafeExportJSON_RepairsLossyRestore(t *testing.T) {
+	file := backlogFileFixture(t)
+	s, mgr := setupExportTestDB(t)
+	defer s.Close()
+
+	lossy, err := ParseBacklogJSON(file)
+	if err != nil {
+		t.Fatalf("ParseBacklogJSON: %v", err)
+	}
+	for i := range lossy {
+		lossy[i].CreatedAt, lossy[i].UpdatedAt = "", ""
+	}
+	if _, err := mgr.ImportItems(context.Background(), lossy); err != nil {
+		t.Fatalf("lossy ImportItems: %v", err)
+	}
+
+	out, _, err := mgr.SafeExportJSON(context.Background(), file, "", "")
+	if err != nil {
+		t.Fatalf("SafeExportJSON: %v", err)
+	}
+	if string(out) != string(file) {
+		t.Errorf("export differs from the file\n got: %s\nwant: %s", out, file)
+	}
+}
+
+// The export route imports the file it is sent, so items only the file has
+// stay in it; without params it exports the DB as it is.
+func TestHandleExport_ImportsFirst(t *testing.T) {
+	file := backlogFileFixture(t)
+	s, err := store.Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	mig := store.NewMigrator(s)
+	mod := New(s)
+	mod.RegisterSchema(mig)
+	if err := mig.Migrate(); err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+
+	res, err := mod.handleExport(ctx, nil, "")
+	if err != nil {
+		t.Fatalf("handleExport(nil): %v", err)
+	}
+	if got := res.(map[string]string)["content"]; strings.Contains(got, `"history"`) {
+		t.Error("export without params imported something")
+	}
+
+	params, _ := json.Marshal(exportParams{JSONData: string(file)})
+	res, err = mod.handleExport(ctx, params, "")
+	if err != nil {
+		t.Fatalf("handleExport: %v", err)
+	}
+	if got := res.(map[string]string)["content"]; got != string(file) {
+		t.Errorf("export differs from the file\n got: %s\nwant: %s", got, file)
 	}
 }

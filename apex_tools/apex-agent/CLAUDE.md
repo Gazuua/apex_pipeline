@@ -189,13 +189,15 @@ JSON: git 백업 (DB 유실 시 SyncImport로 복원)
 - **BACKLOG 파일 직접 접근 금지** — validate-backlog hook이 Read/Edit/Write 모두 차단. 조회는 `backlog list/show`, 수정은 `backlog add/update/resolve/release` CLI 사용
 
 Import (SyncImport) — JSON(또는 레거시 MD) → DB:
-- DB에 없는 항목 → 새로 추가
-- DB에 있는 항목 → 메타데이터 갱신, 상태 불변
+- DB에 없는 항목 → 파일 그대로 추가 (position·created_at·updated_at 포함). RESOLVED 이력은 enum 검증 없이 저장 — timeframe 없음, 폐기된 scope 같은 레거시 값 보존
+- DB에 있는 항목 → 메타데이터 갱신, 상태 불변. 예전 import가 잃은 timestamps 복원
 - 파일에서 삭제된 항목 → DB에 잔존
+- 새 머신(빈 DB)에서 복원 후 export하면 파일이 바이트 단위로 같아야 한다 (BACKLOG-272)
 
 Export (`backlog export`) — DB → `docs/BACKLOG.json` 직접 쓰기:
 - 전체 항목 (OPEN + FIXING + RESOLVED) 단일 JSON 파일
-- import-first 안전장치 포함 (DB 유실 시 JSON에서 자동 복원)
+- import-first 안전장치 포함 — CLI가 현재 파일을 데몬에 보내 import 후 export (한 TX). DB에 없는 항목이 export에서 빠지지 않음
+- `--stdout`은 DB 내용만 출력 (import 없음)
 - 레거시 MD 파일 존재 시 import 후 자동 삭제 (마이그레이션)
 
 ### 워크플로우별 타이밍
