@@ -150,7 +150,8 @@ services:
       retries: 3
 
   pgbouncer:
-    image: bitnami/pgbouncer:1.25.1
+    # bitnami/ 버전 태그는 삭제됨 — 동결된 bitnamilegacy 사용, 1.24.1이 최신 (BACKLOG-273)
+    image: bitnamilegacy/pgbouncer:1.24.1-debian-12-r10
     container_name: apex-pgbouncer
     restart: unless-stopped
     ports:

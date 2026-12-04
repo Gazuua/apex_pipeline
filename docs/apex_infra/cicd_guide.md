@@ -550,6 +550,16 @@ kubectl logs <pod-name> -n apex-services
 
 일반적 원인: 이미지 태그 불일치, ConfigMap 경로 오류, Secret 미생성.
 
+### helm-validation — 인프라 Pod ImagePullBackOff
+
+```
+Error: resource Deployment/apex-infra/apex-infra-pgbouncer not ready ... context deadline exceeded
+Failed to pull image "...bitnami/...": ... not found
+```
+
+**원인**: Bitnami 이미지 태그가 레지스트리에서 지워졌다. Docker Hub `bitnami/`(BACKLOG-216), ECR Public(BACKLOG-273) 순으로 사라졌다.
+**해결**: 지금은 `docker.io/bitnamilegacy`를 쓴다 (`values.yaml`의 `image.registry`·`image.repository`, `charts/pgbouncer/values.yaml`). chart 버전을 올리거나 같은 오류가 다시 나면 태그가 legacy에 있는지 먼저 확인한다. helm-validation은 main에서만 돌아 PR CI로는 잡히지 않는다. 근본 해결은 공식 이미지 이전(BACKLOG-274).
+
 ### scan (Trivy) 실패
 
 CRITICAL/HIGH 취약점 발견 시 빌드 실패.
