@@ -6,15 +6,15 @@ C++23 코루틴 기반 고성능 서버 프레임워크 모노레포.
 ## Performance — Per-core Architecture
 
 <div align="center">
-<img src="docs/apex_core/benchmark/architecture_scaling.png?v=2" alt="Per-core vs Shared io_context Scaling" width="800"/>
+<img src="docs/apex_core/benchmark/architecture_scaling.png?v=3" alt="R9 9950X 아키텍처별 처리량 — Per-core vs Shared" width="800"/>
 </div>
 
 <table>
 <tr><td>
 
-**Per-core io_context** 아키텍처가 전통적 Shared 스레드 풀 모델 대비 **워커 수에 비례하는 선형 확장**을 달성합니다.
+**Per-core io_context** 아키텍처는 워커 수에 비례해 처리량이 늘어납니다. 균일 16코어 **R9 9950X**에서 16워커가 1워커의 **13.2배**(효율 83%)였고, asio 없이 연산만 돌린 상한(13.3배)과 같습니다.
 
-Shared 모델에는 **64-shard 파티셔닝**(업계 표준 최적화)을 적용했지만, `io_context` 내부 큐 경합으로 처리량이 정체됩니다.
+Shared 모델은 세션 맵을 **64샤드**로 나눠도(업계 표준 최적화) 8워커 198M msg/s에서 멈추고, 16워커에서는 Per-core의 1/26입니다.
 
 </td></tr>
 </table>
@@ -27,33 +27,41 @@ Shared 모델에는 **64-shard 파티셔닝**(업계 표준 최적화)을 적용
 <th align="center">4워커</th>
 <th align="center">8워커</th>
 <th align="center">16워커</th>
-<th align="center">28워커</th>
+<th align="center">32워커</th>
 </tr>
 </thead>
 <tbody>
 <tr>
 <td><b>🟢 Per-core</b></td>
-<td align="center">1.97M msg/s</td>
-<td align="center"><b>5.76M</b></td>
-<td align="center"><b>7.65M</b></td>
-<td align="center"><b>6.52M</b></td>
-<td align="center"><b>5.98M</b></td>
+<td align="center">182M msg/s</td>
+<td align="center"><b>718M</b></td>
+<td align="center"><b>1,385M</b></td>
+<td align="center"><b>2,412M</b></td>
+<td align="center"><b>2,267M</b></td>
 </tr>
 <tr>
-<td><b>🟡 Shared</b></td>
-<td align="center">2.04M</td>
-<td align="center">2.34M</td>
-<td align="center">2.10M</td>
-<td align="center">1.41M</td>
-<td align="center">1.13M</td>
+<td><b>🟡 Shared (64-shard)</b></td>
+<td align="center">67M</td>
+<td align="center">162M</td>
+<td align="center">198M</td>
+<td align="center">93M</td>
+<td align="center">118M</td>
 </tr>
 <tr>
-<td><b>📈 Per-core 배수</b></td>
+<td><b>🟣 Shared (lock-free)</b></td>
+<td align="center">69M</td>
+<td align="center">103M</td>
+<td align="center">187M</td>
+<td align="center">262M</td>
+<td align="center">347M</td>
+</tr>
+<tr>
+<td><b>📈 Per-core 확장 (1워커 대비)</b></td>
 <td align="center">1.0x</td>
-<td align="center"><b>⚡ 2.5x</b></td>
-<td align="center"><b>⚡ 3.6x</b></td>
-<td align="center"><b>⚡ 4.6x</b></td>
-<td align="center"><b>⚡ 5.3x</b></td>
+<td align="center"><b>3.9x</b></td>
+<td align="center"><b>7.6x</b></td>
+<td align="center"><b>⚡ 13.2x</b></td>
+<td align="center"><b>12.4x</b></td>
 </tr>
 </tbody>
 </table>
@@ -61,7 +69,7 @@ Shared 모델에는 **64-shard 파티셔닝**(업계 표준 최적화)을 적용
 > 📊 [**벤치마크 보고서 허브**](https://gazuua.github.io/apex_pipeline/benchmark/) · [v0.6.5 R9 9950X vs i7-14700](https://gazuua.github.io/apex_pipeline/benchmark/v0.6.5.0/R9-9950X-16C32T/report.html) · [v0.6.5 i7-14700 3-way 비교](https://gazuua.github.io/apex_pipeline/benchmark/v0.6.5.0/i7-14700-20C28T/report.html) · [v0.6.5 i5-9300H 3-way 비교](https://gazuua.github.io/apex_pipeline/benchmark/v0.6.5.0/i5-9300H-4C8T/report.html)
 
 <details>
-<summary>💡 <b>왜 Per-core가 선형 확장하고, Shared는 정체하는가?</b></summary>
+<summary>💡 <b>왜 Per-core는 선형으로 늘고, Shared는 정체하는가?</b></summary>
 <br/>
 <table>
 <tr>
@@ -73,34 +81,35 @@ Shared 모델에는 **64-shard 파티셔닝**(업계 표준 최적화)을 적용
 
 - Lock이 **존재하지 않음** (lock-free가 아닌 lock-없음)
 - 워커 간 공유 상태 **제로** → 캐시 라인 경합 없음
-- 워커 추가 시 처리량이 **순증** (1→8워커: 3.88x 확장, 피크 7.65M msg/s)
+- 워커를 늘린 만큼 처리량이 늘어남 (1→16워커 13.2배, 2.41G msg/s)
 
 </td>
 <td width="50%">
 
 **🟡 Shared — 처리량 정체**
 
-모든 워커가 하나의 `io_context`에서 `run()`을 호출합니다.
+모든 워커가 하나의 `io_context`에서 `run()`을 호출하고, 세션 맵을 함께 씁니다.
 
 - 세션 mutex를 **64샤드로 분산**해도 (업계 표준 최적화)
-- `io_context` 내부 **핸들러 큐의 단일 mutex**가 근본 병목
-- 워커 4→8→28 늘려도 **2.34M 피크 후 하락 → 1.13M**
+- `io_context` 하나와 세션 잠금을 함께 쓰는 비용이 남음
+- 8워커 198M msg/s가 정점, 워커가 CCD 두 개에 걸치는 12워커부터 89M으로 절반 아래
+- lock-free 맵(`concurrent_flat_map`)도 16워커 262M으로 Per-core의 1/9
 
 </td>
 </tr>
 </table>
 
-**결론:** lock 최적화(샤딩, reader-writer lock 등)만으로는 한계가 있습니다. **`io_context` 자체를 워커별로 분리**해야 진정한 선형 확장이 가능하며, 이것이 Apex Core의 per-core shared-nothing 아키텍처를 채용한 근본적 이유입니다.
+**결론:** lock 최적화(샤딩, lock-free 맵)만으로는 한계가 있습니다. `io_context`와 데이터를 워커별로 나눠야 코어 수만큼 확장되고, 이것이 Apex Core가 per-core shared-nothing 구조를 택한 이유입니다.
 
-<sub>측정 환경: Intel i7-14700 (8P+12E=20C/28T, L3 33MB) · 64GB RAM · MSVC C++23 Release · 워크로드: 워커당 1,000 세션 × 50,000 메시지 (세션 조회 + 상태 수정)</sub><br/>
-<sub>※ 8워커 이후 하락은 P/E 하이브리드 탓이 아닙니다. 균일 16코어 R9 9950X에서도 같은 모양(16워커 4.0x)이었고, 원인은 메시지마다 <code>post</code>하는 워크로드의 io_context post/run 비용(Windows IOCP)입니다. post 하나에 메시지 1,024개를 담고 워커를 물리 코어에 고정하면 9950X 16워커에서 13.2x까지 확장됩니다 — <a href="https://gazuua.github.io/apex_pipeline/benchmark/v0.6.5.0/R9-9950X-16C32T/report.html">R9 9950X 비교 보고서</a>.</sub>
+<sub>측정 환경: AMD Ryzen 9 9950X (Zen 5, 16C/32T 균일 코어, CCD 2개, L3 64MB) · DDR5-6000 32GB · Windows 11 · MSVC 19.44 C++23 Release · 워커를 물리 코어에 고정(affinity ON) · 5회 반복 중앙값 · 워크로드: 워커당 세션 1,000개, 메시지 2,097,152개(세션 조회 + 상태 수정)를 post 하나에 1,024개씩</sub><br/>
+<sub>※ post당 1,024개는 Apex Core가 코어 간 메시지를 한 번에 꺼내 처리하는 최대 개수(<code>drain_batch_limit</code> 기본값)입니다. 메시지마다 <code>post</code>하면 9950X도 16워커에서 4.0배(i7-14700은 3.0배)에 그칩니다. 메시지 하나에 547ns가 들고 그중 연산은 4.8ns라, io_context post/run 비용(Windows IOCP)이 처리량을 정합니다. P/E 하이브리드 코어와는 무관합니다 — <a href="https://gazuua.github.io/apex_pipeline/benchmark/v0.6.5.0/R9-9950X-16C32T/report.html">R9 9950X 비교 보고서</a>.</sub>
 </details>
 
 ## 아키텍처
 
 ### Per-core Shared-nothing 모델
 
-Apex Core는 **shared-nothing** 아키텍처를 채택합니다. 각 코어가 자신만의 `io_context`, 세션 맵, 메모리 할당기를 소유하며, 코어 간에 공유되는 상태가 없습니다. Lock이 아예 존재하지 않으므로 lock-free 자료구조의 CAS 오버헤드조차 발생하지 않고, 코어를 추가하면 처리량이 선형으로 증가합니다.
+Apex Core는 **shared-nothing** 아키텍처를 채택합니다. 각 코어가 자신만의 `io_context`, 세션 맵, 메모리 할당기를 소유하며, 코어 간에 공유되는 상태가 없습니다. Lock이 아예 존재하지 않으므로 lock-free 자료구조의 CAS 오버헤드조차 발생하지 않고, 코어를 추가하면 처리량이 선형으로 증가합니다(R9 9950X에서 16워커 13.2배, [위 측정](#performance--per-core-architecture)).
 
 코어 간 통신이 필요한 경우(브로드캐스트, 크로스코어 요청 등)에는 SPSC all-to-all mesh를 사용합니다. 코어 쌍마다 전용 단방향 큐(N×(N-1)개)를 두어 CAS 없이 O(1) enqueue/dequeue를 달성합니다.
 
