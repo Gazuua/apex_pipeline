@@ -194,6 +194,52 @@ func TestImportItems_Basic(t *testing.T) {
 	}
 }
 
+// A fresh DB (new machine) must restore RESOLVED history items exported without a
+// timeframe. Before the fix the first such item aborted the import, so export-first
+// merges were blocked and the DB kept only the items imported before it.
+func TestImportItems_ResolvedWithoutTimeframe(t *testing.T) {
+	s, err := store.Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+
+	mig := store.NewMigrator(s)
+	mod := New(s)
+	mod.RegisterSchema(mig)
+	if err := mig.Migrate(); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+
+	items := []BacklogItem{
+		{ID: 1, Title: "Old done", Severity: "MINOR", Timeframe: "", Scope: "DOCS", Type: "DOCS", Description: "history", Status: StatusResolved, Resolution: "FIXED"},
+		{ID: 2, Title: "Next", Severity: "MAJOR", Timeframe: "NOW", Scope: "CORE", Type: "BUG", Description: "open", Status: "OPEN"},
+	}
+	count, err := mod.manager.ImportItems(context.Background(), items)
+	if err != nil {
+		t.Fatalf("ImportItems: %v", err)
+	}
+	if count != 2 {
+		t.Errorf("imported %d, want 2", count)
+	}
+	item, err := mod.manager.Get(context.Background(), 1)
+	if err != nil {
+		t.Fatalf("Get item 1: %v", err)
+	}
+	if item.Timeframe != "" || item.Status != StatusResolved {
+		t.Errorf("item 1 = (timeframe %q, status %q), want (\"\", RESOLVED)", item.Timeframe, item.Status)
+	}
+
+	// OPEN items still need a timeframe, from import or CLI.
+	open := []BacklogItem{{ID: 3, Title: "No timeframe", Severity: "MINOR", Timeframe: "", Scope: "DOCS", Type: "DOCS", Description: "x", Status: "OPEN"}}
+	if _, err := mod.manager.ImportItems(context.Background(), open); err == nil {
+		t.Error("ImportItems accepted an OPEN item without timeframe")
+	}
+	if err := mod.manager.Add(context.Background(), &BacklogItem{Title: "cli", Severity: "MINOR", Scope: "DOCS", Type: "DOCS", Status: StatusResolved}); err == nil {
+		t.Error("Add accepted an item without timeframe")
+	}
+}
+
 func TestImportItems_SkipDuplicates(t *testing.T) {
 	s, err := store.Open(":memory:")
 	if err != nil {

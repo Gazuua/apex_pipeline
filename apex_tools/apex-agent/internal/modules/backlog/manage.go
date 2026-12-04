@@ -101,16 +101,22 @@ func (m *Manager) NextID(ctx context.Context) (int, error) {
 // Add inserts a new backlog item. If Position is 0, it is auto-assigned to the
 // end of the item's timeframe group (max position in that group + 1).
 func (m *Manager) Add(ctx context.Context, item *BacklogItem) error {
+	return m.add(ctx, item, false)
+}
+
+// add inserts a new backlog item. allowEmptyTimeframe lets import restore RESOLVED
+// history items exported without a timeframe; every other caller must set one.
+func (m *Manager) add(ctx context.Context, item *BacklogItem, allowEmptyTimeframe bool) error {
 	ml.Info("Add begin", "title", item.Title, "severity", item.Severity,
 		"timeframe", item.Timeframe, "scope", item.Scope, "type", item.Type)
 	if err := ValidateSeverity(item.Severity); err != nil {
 		return err
 	}
-	// Reject empty timeframe at Add level (allowed only via import for history items).
 	if item.Timeframe == "" {
-		return fmt.Errorf("timeframe is required (use NOW, IN_VIEW, or DEFERRED)")
-	}
-	if err := ValidateTimeframe(item.Timeframe); err != nil {
+		if !allowEmptyTimeframe {
+			return fmt.Errorf("timeframe is required (use NOW, IN_VIEW, or DEFERRED)")
+		}
+	} else if err := ValidateTimeframe(item.Timeframe); err != nil {
 		return err
 	}
 	if err := ValidateType(item.Type); err != nil {

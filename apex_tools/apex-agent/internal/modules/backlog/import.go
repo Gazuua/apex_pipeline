@@ -204,12 +204,14 @@ func (mgr *Manager) ImportItems(ctx context.Context, items []BacklogItem) (int, 
 
 		if !exists {
 			// New item — insert.
-			// Add() already sets status, resolution, and resolved_at from the item.
+			// add() already sets status, resolution, and resolved_at from the item.
 			// For RESOLVED items without resolved_at, populate it before insertion.
+			// RESOLVED history items may have no timeframe; a fresh DB (new machine)
+			// must still be able to restore them, or export would drop them.
 			if item.Status == StatusResolved && item.ResolvedAt == "" {
 				item.ResolvedAt = "imported"
 			}
-			if err := mgr.Add(ctx, &item); err != nil {
+			if err := mgr.add(ctx, &item, item.Status == StatusResolved); err != nil {
 				return count, fmt.Errorf("import #%d: %w", item.ID, err)
 			}
 			count++
