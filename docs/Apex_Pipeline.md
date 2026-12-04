@@ -524,6 +524,7 @@ v0.5.0.0 (완료) ── Wave 1: Protocol concept + 어댑터 회복력
          [CI] 러너 이미지 변경 대응 — msvc-release MSVC 14.44·vcpkg 고정, linux-tsan ASLR 엔트로피 조정 (BACKLOG-270), README 대문 차트 9950X 배치 측정으로 교체
          [도구] apex-agent 새 DB 백로그 복원 — RESOLVED 이력 그대로 복원, timestamps·position 보존, CLI export import-first (BACKLOG-272)
          [인프라] helm-validation 복구 — ECR Public에서도 지워진 Bitnami 이미지를 docker.io/bitnamilegacy로 교체, pgbouncer 1.24.1 (BACKLOG-273)
+         [CI] Helm 차트 변경도 전체 파이프라인(helm-validation 포함) 실행, workflow_dispatch 전체 실행 (BACKLOG-276)
               └──→ v1.0.0.0 — 프레임워크 완성
                         └──→ v1.1+ — 게임 레퍼런스
 ```

@@ -11,7 +11,7 @@
 - **vcpkg 다운로드 실패**: GitHub CDN 간헐적 HTTP 502 → `gh run rerun --failed`
 - **TSAN 기동 실패** (`unexpected memory mapping`): 러너 `vm.mmap_rnd_bits`가 28 초과. ci.yml이 tsan 컨테이너를 privileged로 띄워 28로 낮춘다 (BACKLOG-270)
 - **MSVC 러너 고정**: `windows-latest`(VS 2026) 기본 14.52는 release 오컴파일 → toolset 14.44 + overlay triplet. vcpkg는 `1542813f40`(CMake 4.3.3) + `VCPKG_FORCE_DOWNLOADED_BINARIES` (BACKLOG-265, 266). 상세: `docs/apex_infra/cicd_guide.md` §5 러너 환경 고정
-- **CI path filter**: 소스(`.cpp/.hpp`, `CMakeLists.txt`, `vcpkg.json` 등) 미변경 시 빌드/테스트 자동 스킵 — 문서/도구만 변경된 커밋은 CI 불필요
+- **CI path filter**: 소스(`.cpp/.hpp`, `CMakeLists.txt`, `vcpkg.json`, Helm 차트 `apex_infra/k8s/**` 등) 미변경 시 빌드/테스트 자동 스킵 — 문서/도구만 변경된 커밋은 CI 불필요. `workflow_dispatch`는 항상 전체 실행 (BACKLOG-276)
 - **CI 실패 분석 원칙**: 한 잡만 보고 판단하지 말고 **모든 실패 잡의 로그를 확인** — 잡마다 실패 원인이 다를 수 있음
 - **CI 대기**: `gh run watch`는 **반드시 백그라운드(`run_in_background`)로 실행** — 타임아웃 제한 없이 완료까지 대기
 - **GCC `SIZE_MAX`**: `<cstdint>` include 필수. MSVC는 transitively include되어 빌드되지만, GCC에서 직접 include하면 `'SIZE_MAX' was not declared` 에러

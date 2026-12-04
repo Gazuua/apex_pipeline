@@ -33,10 +33,11 @@ jobs:
     permissions:
       contents: read
     runs-on: ubuntu-latest
+    # workflow_dispatch는 main 자신과 비교돼 변경 없음으로 나오므로 전체 실행으로 본다 (BACKLOG-276)
     outputs:
       docker: ${{ steps.filter.outputs.docker }}
-      source: ${{ steps.filter.outputs.source }}
-      go: ${{ steps.filter.outputs.go }}
+      source: ${{ github.event_name == 'workflow_dispatch' && 'true' || steps.filter.outputs.source }}
+      go: ${{ github.event_name == 'workflow_dispatch' && 'true' || steps.filter.outputs.go }}
       ci_image_tag: ${{ steps.read-tag.outputs.tag }}
     steps:
       - uses: actions/checkout@v4
@@ -68,6 +69,8 @@ jobs:
               - 'apex_core/build.sh'
               - 'apex_tools/build-preflight.bat'
               - 'apex_tools/build-preflight.sh'
+              # Helm 차트 — helm-validation이 build·bake-services 뒤에 돌아 전체 파이프라인이 필요
+              - 'apex_infra/k8s/**'
             go:
               - 'apex_tools/apex-agent/**/*.go'
               - 'apex_tools/apex-agent/go.mod'

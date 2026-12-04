@@ -104,8 +104,11 @@ paths-ignore:
 | 출력 | 트리거 파일 | 영향 잡 |
 |------|------------|---------|
 | `docker` | ci.Dockerfile, tools-base.Dockerfile, vcpkg.json | build-image |
-| `source` | *.cpp/hpp/h, CMakeLists.txt, CMakePresets.json, vcpkg.json, .github/workflows/**, 빌드 스크립트 | format-check, build, e2e |
+| `source` | *.cpp/hpp/h, CMakeLists.txt, CMakePresets.json, vcpkg.json, .github/workflows/**, 빌드 스크립트, apex_infra/k8s/** | format-check, build, e2e (→ bake-services, helm-validation, deploy, release-tag) |
 | `go` | apex_tools/apex-agent/**/*.go, go.mod, go.sum | go-test |
+
+- **Helm 차트**: helm-validation은 build → bake-services가 만든 서비스 이미지로 돈다. 그래서 `apex_infra/k8s/**`는 `source`에 넣어 전체 파이프라인을 태운다 (BACKLOG-276)
+- **workflow_dispatch**: 수동 실행은 `source`·`go`를 `true`로 보고 전체를 돌린다. paths-filter가 main 자신과 비교해 늘 변경 없음으로 나오기 때문. 레지스트리 이미지 삭제처럼 외부 의존이 깨졌을 때 main을 다시 검증하는 용도 (`gh workflow run ci.yml --ref main`)
 
 **설정 변경**: `ci.yml`의 `dorny/paths-filter` `filters` 블록 수정.
 
@@ -398,7 +401,7 @@ v[메이저].[대].[중].[소]
 | 조건 | 필수 |
 |------|------|
 | `github.ref == refs/heads/main` | O |
-| `source == 'true'` (소스 변경) | O |
+| `source == 'true'` (소스·Helm 차트 변경, 또는 workflow_dispatch) | O |
 | `deploy` job 성공 | O |
 
 문서/Go만 변경된 push에는 태그가 찍히지 않음.
@@ -558,7 +561,7 @@ Failed to pull image "...bitnami/...": ... not found
 ```
 
 **원인**: Bitnami 이미지 태그가 레지스트리에서 지워졌다. Docker Hub `bitnami/`(BACKLOG-216), ECR Public(BACKLOG-273) 순으로 사라졌다.
-**해결**: 지금은 `docker.io/bitnamilegacy`를 쓴다 (`values.yaml`의 `image.registry`·`image.repository`, `charts/pgbouncer/values.yaml`). chart 버전을 올리거나 같은 오류가 다시 나면 태그가 legacy에 있는지 먼저 확인한다. helm-validation은 main에서만 돌아 PR CI로는 잡히지 않는다. 근본 해결은 공식 이미지 이전(BACKLOG-274).
+**해결**: 지금은 `docker.io/bitnamilegacy`를 쓴다 (`values.yaml`의 `image.registry`·`image.repository`, `charts/pgbouncer/values.yaml`). chart 버전을 올리거나 같은 오류가 다시 나면 태그가 legacy에 있는지 먼저 확인한다. helm-validation은 main에서만 돌아 PR CI로는 잡히지 않는다. 고친 뒤에는 main에서 `gh workflow run ci.yml --ref main`으로 다시 돌려 확인한다. 근본 해결은 공식 이미지 이전(BACKLOG-274).
 
 ### scan (Trivy) 실패
 
