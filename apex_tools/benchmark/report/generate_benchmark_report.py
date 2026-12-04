@@ -212,7 +212,7 @@ def build_html(cur, base, analysis, metadata, current_ver, baseline_ver):
     ram_info = f"{metadata.get('total_ram_mb', '-')} MB"
     ram_speed = metadata.get('ram_speed_mhz', '')
     if ram_speed:
-        ram_info += f" (DDR4-{ram_speed})"
+        ram_info += f" ({metadata.get('ram_type', 'DDR4')}-{ram_speed})"
     cores_info = f"{metadata.get('physical_cores', '-')}C/{metadata.get('logical_cores', '-')}T"
     cache_info = f"L1D {l1d} / L2 {l2} / L3 {l3}"
     version_info = current_ver
@@ -2393,16 +2393,18 @@ function deltaColor(pct, isTime) {{
   var bms = arch.benchmarks || [];
   if (!bms.length) return;
 
-  var labels = [], pcIps = [], shIps = [];
+  var labels = [], pcIps = [], shIps = [], lfIps = [];
   bms.forEach(function(b) {{
     var ips = (b.items_per_second || 0) / 1e6;
     var m = b.name.match(/\\/(\\d+)/);
     var w = m ? m[1] : '?';
-    if (b.name.indexOf('PerCore') >= 0) {{
+    if (b.name.indexOf('BM_PerCore_Stateful/') === 0) {{
       labels.push(w + ' workers');
       pcIps.push(ips);
-    }} else {{
+    }} else if (b.name.indexOf('BM_Shared_Stateful/') === 0) {{
       shIps.push(ips);
+    }} else if (b.name.indexOf('BM_Shared_LockFree_Stateful/') === 0) {{
+      lfIps.push(ips);
     }}
   }});
   if (!labels.length) return;
@@ -2410,15 +2412,21 @@ function deltaColor(pct, isTime) {{
   Plotly.newPlot('chart-integration-scaling', [
     {{ x: labels, y: pcIps, name: 'Per-core io_context',
        type: 'scatter', mode: 'lines+markers',
-       line: {{ color: C.improve, width: 3 }},
-       marker: {{ size: 9, color: C.improve }},
+       line: {{ color: C.success, width: 3 }},
+       marker: {{ size: 9, color: C.success }},
        hovertemplate: '%{{x}}<br>%{{y:.2f}}M msg/s<extra>Per-core</extra>' }},
     {{ x: labels, y: shIps, name: 'Shared io_context (64-shard)',
        type: 'scatter', mode: 'lines+markers',
-       line: {{ color: C.warning, width: 3, dash: 'dash' }},
-       marker: {{ size: 9, color: C.warning }},
+       line: {{ color: C.accent, width: 3, dash: 'dash' }},
+       marker: {{ size: 9, color: C.accent }},
        hovertemplate: '%{{x}}<br>%{{y:.2f}}M msg/s<extra>Shared</extra>' }},
-  ], mergeLayout({{
+  ].concat(lfIps.length ? [
+    {{ x: labels, y: lfIps, name: 'Shared io_context (concurrent_flat_map)',
+       type: 'scatter', mode: 'lines+markers',
+       line: {{ color: C.purple, width: 3, dash: 'dot' }},
+       marker: {{ size: 9, color: C.purple }},
+       hovertemplate: '%{{x}}<br>%{{y:.2f}}M msg/s<extra>Shared (lock-free)</extra>' }},
+  ] : []), mergeLayout({{
     title: {{ text: 'Per-core vs Shared io_context — Throughput Scaling', font: {{ size: 16 }} }},
     yaxis: {{ title: 'Throughput (M msg/s)', rangemode: 'tozero' }},
     legend: {{ orientation: 'h', y: 1.12, x: 0.5, xanchor: 'center' }},

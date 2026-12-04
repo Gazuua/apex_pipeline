@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Gazuua. All rights reserved. Licensed under the MIT License.
 
 #include "../bench_affinity_helper.hpp"
+#include "../bench_scaling_points.hpp"
 
 #include <benchmark/benchmark.h>
 #include <boost/asio/io_context.hpp>
@@ -101,7 +102,7 @@ static void BM_PerCore_Stateful(benchmark::State& state)
     }
     state.SetItemsProcessed(state.iterations() * total_msgs);
 }
-BENCHMARK(BM_PerCore_Stateful)->Arg(1)->Arg(2)->Arg(3)->Arg(4)->Arg(8)->Arg(16)->UseRealTime();
+BENCHMARK(BM_PerCore_Stateful)->Apply(apex::bench::apply_scaling_points)->UseRealTime();
 
 // B) Shared (sharded): one io_context, sharded session map
 //    — per-shard mutex reduces contention vs single global mutex
@@ -154,7 +155,7 @@ static void BM_Shared_Stateful(benchmark::State& state)
     }
     state.SetItemsProcessed(state.iterations() * total_msgs);
 }
-BENCHMARK(BM_Shared_Stateful)->Arg(1)->Arg(2)->Arg(3)->Arg(4)->Arg(8)->Arg(16)->UseRealTime();
+BENCHMARK(BM_Shared_Stateful)->Apply(apex::bench::apply_scaling_points)->UseRealTime();
 
 // C) Shared (concurrent_flat_map): one io_context, boost::concurrent_flat_map
 //    — internally sharded with fine-grained locking, no external mutex needed
@@ -203,4 +204,4 @@ static void BM_Shared_LockFree_Stateful(benchmark::State& state)
     }
     state.SetItemsProcessed(state.iterations() * total_msgs);
 }
-BENCHMARK(BM_Shared_LockFree_Stateful)->Arg(1)->Arg(2)->Arg(3)->Arg(4)->Arg(8)->Arg(16)->UseRealTime();
+BENCHMARK(BM_Shared_LockFree_Stateful)->Apply(apex::bench::apply_scaling_points)->UseRealTime();

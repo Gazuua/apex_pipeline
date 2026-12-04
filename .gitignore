@@ -12,6 +12,8 @@ out/
 
 # CMake
 compile_commands.json
+# CMake 4.x gtest_discover_tests JSON 출력 (테스트 WORKING_DIRECTORY에 생성)
+cmake_test_discovery_*.json
 
 # IDE
 .cache/

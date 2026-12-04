@@ -55,3 +55,4 @@ apex_add_benchmark(bench_frame_pipeline            integration/bench_frame_pipel
 apex_add_benchmark(bench_session_throughput         integration/bench_session_throughput.cpp)
 apex_add_benchmark(bench_cross_core_message_passing integration/bench_cross_core_message_passing.cpp)
 apex_add_benchmark(bench_architecture_comparison     integration/bench_architecture_comparison.cpp)
+apex_add_benchmark(bench_scaling_diagnostics         integration/bench_scaling_diagnostics.cpp)
