@@ -63,6 +63,13 @@ $IntegrationOn = @(
     "cross_core_message_passing", "frame_pipeline", "session_throughput"
 )
 
+# Scaling benchmarks time until the last worker finishes, so one slow worker moves the result.
+# Run them 5 times; the reports use the median. No --benchmark_enable_random_interleaving: it prints
+# nothing until every repetition is done, and the queue watchdog kills a run after 2 minutes of silence.
+# (ASCII only: Windows PowerShell 5.1 reads this BOM-less file in the ANSI code page.)
+$Repeated = @("architecture_comparison", "scaling_diagnostics")
+$RepeatArgs = @("--benchmark_repetitions=5")
+
 $Total = $Micro.Count + $IntegrationOff.Count + $IntegrationOn.Count
 $Current = 0
 $Failed = @()
@@ -95,13 +102,17 @@ foreach ($name in $Micro) {
 # --- Integration OFF ---
 Write-Host "`n=== Integration Benchmarks - Affinity OFF ($($IntegrationOff.Count)) ===" -ForegroundColor Cyan
 foreach ($name in $IntegrationOff) {
-    Invoke-Benchmark -Name $name -OutFile "$OutDir\$name.json"
+    $Extra = @()
+    if ($Repeated -contains $name) { $Extra += $RepeatArgs }
+    Invoke-Benchmark -Name $name -OutFile "$OutDir\$name.json" -ExtraArgs $Extra
 }
 
 # --- Integration ON ---
 Write-Host "`n=== Integration Benchmarks - Affinity ON ($($IntegrationOn.Count)) ===" -ForegroundColor Cyan
 foreach ($name in $IntegrationOn) {
-    Invoke-Benchmark -Name $name -OutFile "$OutDir\${name}_affinity.json" -ExtraArgs @("--affinity=on")
+    $Extra = @("--affinity=on")
+    if ($Repeated -contains $name) { $Extra += $RepeatArgs }
+    Invoke-Benchmark -Name $name -OutFile "$OutDir\${name}_affinity.json" -ExtraArgs $Extra
 }
 
 # --- Summary ---

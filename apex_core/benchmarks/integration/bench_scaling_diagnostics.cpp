@@ -28,6 +28,9 @@
 //   1) ParallelPhase: 워커별 io_context + post 50,000건 + run — PerCore_Stateful의 워커 구간과 동일
 //   2) ComputeOnly:   asio 없이 세션 조회 + process 직접 호출 — 하드웨어 상한 (클럭·캐시·메모리)
 // 두 결과의 차이가 asio post/run과 핸들러 힙 할당 비용이다.
+//
+// 세션 상태는 캐시 라인에 맞춘다. 워커들이 같은 힙에서 동시에 맵을 만들면 서로 다른 워커의 노드가
+// 캐시 라인을 나눠 써서, 쓰기마다 라인이 코어(CCD) 사이를 오간다. 실서버는 코어별 할당기로 피한다.
 // ---------------------------------------------------------------------------
 
 namespace
@@ -35,10 +38,11 @@ namespace
 
 constexpr int SESSIONS_PER_CORE = 1000;
 constexpr int MSGS_PER_CORE = 50000;
-// ComputeOnly는 1회가 짧아 출발·종료 신호 지연의 비중이 커지므로 같은 일을 여러 번 반복한다
-constexpr int COMPUTE_ROUNDS = 10;
+// ComputeOnly는 1회가 짧아 출발 신호 지연이나 코어 하나의 선점이 결과를 흔들므로, 같은 일을 반복해 측정 구간을 ~10ms로
+// 늘린다
+constexpr int COMPUTE_ROUNDS = 40;
 
-struct SessionState
+struct alignas(64) SessionState
 {
     uint64_t msg_count{0};
     uint64_t bytes_processed{0};

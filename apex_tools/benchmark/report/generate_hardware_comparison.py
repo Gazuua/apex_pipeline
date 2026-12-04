@@ -51,6 +51,14 @@ DIAG_FAMILIES = [
     ('BM_Diag_PerCore_ComputeOnly', 'compute'),
 ]
 
+# bench_architecture_comparison의 배치 워크로드: post당 메시지 1,024개(64개), 병렬 구간만 측정 (UseManualTime)
+BATCH_FAMILIES = [
+    ('BM_PerCore_Batched', 'percore'),
+    ('BM_Shared_Batched', 'shared'),
+    ('BM_Shared_LockFree_Batched', 'lockfree'),
+    ('BM_PerCore_Batched64', 'percore64'),
+]
+
 TIME_UNIT_NS = {'ns': 1.0, 'us': 1e3, 'ms': 1e6, 's': 1e9}
 
 
@@ -77,14 +85,14 @@ def load_hardware(data_dir, version, hardware):
 
 
 def representative_runs(entries):
-    """run_name -> 대표 측정값. 반복 측정이면 mean 집계, 아니면 단일 iteration."""
+    """run_name -> 대표 측정값. 반복 측정이면 median 집계(간섭에 강함), 아니면 단일 iteration."""
     agg, its = {}, {}
     for b in entries:
         if b.get('error_occurred'):
             continue
         run = b.get('run_name', b['name'])
         if b.get('run_type') == 'aggregate':
-            if b.get('aggregate_name') == 'mean':
+            if b.get('aggregate_name') == 'median':
                 agg[run] = b
         else:
             its.setdefault(run, []).append(b)
@@ -119,11 +127,11 @@ def scaling_series(benches, stem):
     return {k: dict(sorted(v.items())) for k, v in out.items()}
 
 
-def diag_series(benches, stem):
-    """scaling_diagnostics[_affinity] -> {key: {workers: items_per_second}}."""
-    out = {key: {} for _, key in DIAG_FAMILIES}
+def manual_series(benches, stem, families):
+    """UseManualTime 스케일링 벤치 -> {key: {workers: items_per_second}}."""
+    out = {key: {} for _, key in families}
     for run, b in representative_runs(benches.get(stem, [])).items():
-        for fam, key in DIAG_FAMILIES:
+        for fam, key in families:
             m = re.match(rf'^{fam}/(\d+)(/manual_time)?$', run)
             if m:
                 out[key][int(m.group(1))] = b.get('items_per_second', 0.0)
@@ -286,9 +294,14 @@ def build(tgt_b, tgt_m, ref_b, ref_m, an, version, labels):
              for mode in ('off', 'on')}
         for hw, b in (('target', tgt_b), ('reference', ref_b))
     }
-    diag = {mode: diag_series(tgt_b, 'scaling_diagnostics' + ('_affinity' if mode == 'on' else ''))
-            for mode in ('off', 'on')}
+    def suffix(mode):
+        return '_affinity' if mode == 'on' else ''
+
+    diag = {mode: manual_series(tgt_b, 'scaling_diagnostics' + suffix(mode), DIAG_FAMILIES) for mode in ('off', 'on')}
     has_diag = any(diag[m][k] for m in diag for k in diag[m])
+    batch = {mode: manual_series(tgt_b, 'architecture_comparison' + suffix(mode), BATCH_FAMILIES)
+             for mode in ('off', 'on')}
+    has_batch = any(batch[m][k] for m in batch for k in batch[m])
     cross = {'target': cross_core(tgt_b), 'reference': cross_core(ref_b)}
     comp_rows = component_ratios(tgt_b, ref_b)
     comp_groups = []
@@ -321,6 +334,11 @@ def build(tgt_b, tgt_m, ref_b, ref_m, an, version, labels):
         r_ips = scaling['reference']['on']['percore'].get(n_cmp)
         tiles += tile(f'Per-core 처리량 · {n_cmp}워커', f'{fmt_m(t_ips)}M msg/s',
                       f'{R["label"]} {fmt_m(r_ips)}M msg/s')
+    n_batch = T['physical'] if has_batch and T['physical'] in batch['on']['percore'] else None
+    if n_batch:
+        tiles += tile(f'{T["label"]} · 1,024개 묶음 Per-core 확장률 · {n_batch}워커',
+                      fmt_x(speedup(batch['on']['percore'], n_batch), 1),
+                      f'메시지당 post {fmt_x(speedup(scaling["target"]["on"]["percore"], n_batch), 1)} · 선형 {n_batch}×')
     t_rtt = cross['target']['on']['rtt_ns']
     r_rtt = cross['reference']['on']['rtt_ns']
     tiles += tile('코어 간 왕복 지연 (affinity ON)', fmt_time(t_rtt), f'{R["label"]} {fmt_time(r_rtt)}')
@@ -376,18 +394,30 @@ def build(tgt_b, tgt_m, ref_b, ref_m, an, version, labels):
 
     # ── 확장 한계 분해 표 (target 전용) ──
     def diag_table():
+        def cell(series, n):
+            v = series.get(n)
+            return f'{fmt_m(v)} ({fmt_x(speedup(series, n))})' if v else '-'
+
         rows = []
         for mode in ('off', 'on'):
-            e2e = scaling['target'][mode]['percore']
-            par = diag[mode]['parallel']
-            cmp_ = diag[mode]['compute']
-            for n in sorted(set(e2e) | set(par) | set(cmp_)):
-                rows.append((mode.upper(), n,
-                             fmt_m(e2e.get(n)), fmt_x(speedup(e2e, n)),
-                             fmt_m(par.get(n)), fmt_x(speedup(par, n)),
-                             fmt_m(cmp_.get(n)), fmt_x(speedup(cmp_, n))))
-        return table(['affinity', '워커', '전체 (M msg/s)', '전체 확장률', '병렬 구간 (M msg/s)', '병렬 구간 확장률',
-                      '연산만 (M msg/s)', '연산만 확장률'], rows, num_cols=(1, 2, 3, 4, 5, 6, 7))
+            cols = [scaling['target'][mode]['percore'], diag[mode]['parallel'], batch[mode]['percore64'],
+                    batch[mode]['percore'], diag[mode]['compute']]
+            for n in sorted(set().union(*cols)):
+                rows.append((mode.upper(), n, *(cell(s, n) for s in cols)))
+        return table(['affinity', '워커', '전체', '병렬 구간', '64개 묶음', '1,024개 묶음', '연산만'],
+                     rows, num_cols=(1, 2, 3, 4, 5, 6)) + '<p class="tbl-cap">M msg/s (1워커 대비 배수)</p>'
+
+    # ── 배치 워크로드 아키텍처 표 (target 전용) ──
+    def batch_table():
+        rows = []
+        for mode in ('off', 'on'):
+            fam = batch[mode]
+            for n in sorted(set(fam['percore']) | set(fam['shared']) | set(fam['lockfree'])):
+                pc, sh, lf = fam['percore'].get(n), fam['shared'].get(n), fam['lockfree'].get(n)
+                rows.append((mode.upper(), n, fmt_m(pc), fmt_x(speedup(fam['percore'], n)), fmt_m(sh), fmt_m(lf),
+                             fmt_x(pc / sh) if pc and sh else '-'))
+        return table(['affinity', '워커', 'Per-core (M msg/s)', 'Per-core 확장률', 'Shared (64-shard)',
+                      'Shared (lock-free)', 'Per-core ÷ Shared'], rows, num_cols=(1, 2, 3, 4, 5, 6))
 
     def cross_rows():
         rows = []
@@ -410,6 +440,7 @@ def build(tgt_b, tgt_m, ref_b, ref_m, an, version, labels):
                       'markers': R['markers']},
         'scaling': scaling,
         'diag': diag if has_diag else None,
+        'batch': batch if has_batch else None,
         'cross': cross,
         'components': comp_groups,
     }
@@ -418,7 +449,8 @@ def build(tgt_b, tgt_m, ref_b, ref_m, an, version, labels):
         ('sec-summary', '요약'),
         ('sec-env', '테스트 환경'),
         ('sec-scaling', 'Per-core 스케일링'),
-    ] + ([('sec-diag', '확장 한계 분해')] if has_diag else []) + [
+    ] + ([('sec-diag', '확장 한계 분해')] if has_diag else []) + (
+        [('sec-batch', '배치 워크로드')] if has_batch else []) + [
         ('sec-arch', '아키텍처 비교'),
         ('sec-affinity', 'Affinity 효과'),
         ('sec-cross', '코어 간 통신'),
@@ -432,14 +464,28 @@ def build(tgt_b, tgt_m, ref_b, ref_m, an, version, labels):
         diag_html = f'''
 <section id="sec-diag">
   <h2>확장 한계 분해</h2>
-  <p class="lead">{esc(T['label'])} 전용 진단. 같은 Per-core 워크로드를 측정 범위만 좁혀 다시 잰다.
-  <b>전체</b>: 세션 맵 준비·해제와 스레드 생성까지 포함 (위 차트와 같은 값).
-  <b>병렬 구간</b>: 모든 워커가 준비된 뒤 동시에 출발해 마지막 워커가 끝날 때까지.
-  <b>연산만</b>: asio 없이 세션 조회와 상태 갱신만.</p>
+  <p class="lead">{esc(T['label'])} 전용 진단. 같은 Per-core 워크로드를 측정 범위와 묶음 크기를 바꿔 다시 잰다.
+  <b>병렬 구간</b>: 준비를 마친 워커를 동시에 출발시켜 마지막 워커가 끝날 때까지. 메시지마다 post.
+  <b>64개·1,024개 묶음</b>: 같은 측정에서 post 하나에 메시지 64개·1,024개 (1,024는 CoreEngine drain 한도).
+  <b>연산만</b>: asio 없이 세션 조회와 상태 갱신만. 표의 <b>전체</b>는 위 Per-core 차트 값(하네스 포함)이다.</p>
   <div class="card"><div id="chart-diag" class="chart" style="height:440px"></div>
     {table_view(diag_table())}
   </div>
   {analysis_block(an, 'diagnostics')}
+</section>
+'''
+
+    batch_html = ''
+    if has_batch:
+        batch_html = f'''
+<section id="sec-batch">
+  <h2>배치 워크로드</h2>
+  <p class="lead">{esc(T['label'])} 전용. post 하나에 메시지 1,024개를 담고, 준비를 마친 워커를 동시에 출발시켜 병렬 구간만 잰다.
+  세 아키텍처 모두 같은 방식이고 세션 상태는 캐시 라인에 맞췄다. Shared는 io_context 하나를 모든 워커가 함께 돌린다.</p>
+  <div class="card"><div id="chart-batch" class="chart" style="height:440px"></div>
+    {table_view(batch_table())}
+  </div>
+  {analysis_block(an, 'batched')}
 </section>
 '''
 
@@ -487,7 +533,7 @@ def build(tgt_b, tgt_m, ref_b, ref_m, an, version, labels):
   </div>
   {analysis_block(an, 'scaling')}
 </section>
-{diag_html}
+{diag_html}{batch_html}
 <section id="sec-arch">
   <h2>아키텍처 비교</h2>
   <p class="lead">같은 상태 기반 워크로드를 Per-core(코어별 io_context), Shared(단일 io_context + 64-shard mutex), Shared lock-free(단일 io_context + concurrent_flat_map)로 처리.</p>
@@ -767,8 +813,9 @@ scalingPanels('chart-throughput', 'Per-core 처리량 — 워커 수별', '처�
 (function () {
   if (!D.diag) return;
   const SERIES = [
-    ['e2e', '전체 (하네스 포함)', COLOR.target],
-    ['parallel', '병렬 구간 (post + run)', COLOR.shared],
+    ['parallel', '메시지마다 post', COLOR.shared],
+    ['batch64', '64개 묶음', COLOR.lockfree],
+    ['batch', '1,024개 묶음', COLOR.target],
     ['compute', '연산만 (asio 없음)', COLOR.percore],
   ];
   const traces = [], ends = [], shapes = [], notes = [];
@@ -776,7 +823,9 @@ scalingPanels('chart-throughput', 'Per-core 처리량 — 워커 수별', '처�
     traces.push({ type: 'scatter', mode: 'lines', name: '이상적 선형 (배수 = 워커 수)', x: [1, XMAX], y: [1, XMAX],
       xaxis: xa, yaxis: ya, line: { color: REF, width: 1.5, dash: 'dash' }, hoverinfo: 'skip',
       legendgroup: 'ideal', showlegend: i === 0 });
-    const src = { e2e: D.scaling.target[mode].percore, parallel: D.diag[mode].parallel, compute: D.diag[mode].compute };
+    const b = D.batch ? D.batch[mode] : {};
+    const src = { parallel: D.diag[mode].parallel, batch64: b.percore64 || {}, batch: b.percore || {},
+      compute: D.diag[mode].compute };
     SERIES.forEach(([k, name, color]) => {
       const s = speedups(src[k] || {});
       if (!s.x.length) return;
@@ -797,6 +846,38 @@ scalingPanels('chart-throughput', 'Per-core 처리량 — 워커 수별', '처�
     xaxis: axis({ domain: [0, 0.47], tickvals: TICKS, title: { text: '워커 수' }, range: [0, XMAX + 3] }),
     xaxis2: axis({ domain: [0.53, 1], tickvals: TICKS, title: { text: '워커 수' }, range: [0, XMAX + 3] }),
     yaxis: axis({ title: { text: '확장률 (×)' }, range: [0, top] }),
+    yaxis2: axis({ anchor: 'x2', matches: 'y', range: [0, top] }),
+    shapes: shapes, annotations: dedupeLabels(ends, top).concat(notes), hovermode: 'closest',
+  }), CONFIG);
+})();
+
+// ── 배치 워크로드: 아키텍처별 처리량 (target 전용, small multiples: affinity OFF | ON) ──
+(function () {
+  if (!D.batch) return;
+  const traces = [], ends = [], shapes = [], notes = [];
+  let ymax = 0;
+  [['off', 'x', 'y'], ['on', 'x2', 'y2']].forEach(([mode, xa, ya], i) => {
+    ['percore', 'shared', 'lockfree'].forEach(k => {
+      const p = pts(D.batch[mode][k]);
+      if (!p.x.length) return;
+      const y = p.y.map(v => v / 1e6);
+      ymax = Math.max(ymax, ...y);
+      traces.push(line(ARCH_NAME[k], COLOR[k], p.x, y, {
+        xaxis: xa, yaxis: ya, legendgroup: k, showlegend: i === 0,
+        hovertemplate: ARCH_NAME[k] + ' · %{x}워커<br>%{y:.0f}M msg/s<extra></extra>' }));
+      ends.push(endLabel(xa, ya, p.x[p.x.length - 1], y[y.length - 1], y[y.length - 1].toFixed(0) + 'M'));
+    });
+    const m = markerShapes(xa, D.target.markers);
+    shapes.push(...m.shapes, ...smtShape(xa));
+    notes.push(...m.notes, panelLabel(xa, 'affinity ' + mode.toUpperCase()));
+  });
+  const top = ymax * 1.08;
+  Plotly.newPlot('chart-batch', traces, baseLayout({
+    title: title(LABEL.target + ' · 아키텍처별 처리량 — post당 메시지 1,024개'),
+    margin: { l: 64, r: 48, t: 92, b: 56 },
+    xaxis: axis({ domain: [0, 0.47], tickvals: TICKS, title: { text: '워커 수' }, range: [0, XMAX + 3] }),
+    xaxis2: axis({ domain: [0.53, 1], tickvals: TICKS, title: { text: '워커 수' }, range: [0, XMAX + 3] }),
+    yaxis: axis({ title: { text: '처리량 (M msg/s)' }, range: [0, top] }),
     yaxis2: axis({ anchor: 'x2', matches: 'y', range: [0, top] }),
     shapes: shapes, annotations: dedupeLabels(ends, top).concat(notes), hovermode: 'closest',
   }), CONFIG);

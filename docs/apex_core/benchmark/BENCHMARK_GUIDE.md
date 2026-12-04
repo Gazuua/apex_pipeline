@@ -57,9 +57,21 @@ R9 9950X 측정(2026-12) 때 정리한 절차. 핵심은 **기준 측정과 같�
 HyperThreading/SMT 영역(물리 코어 초과)에서는 확장률이 완만해지므로 **물리 코어 범위가 선형 확장 구간**이다.
 
 ### Per-core 확장률 해석
-`BM_PerCore_Stateful`은 세션 맵 준비·해제와 스레드 생성·join을 메인 스레드에서 순차로 하고 그 시간까지 잰다.
-워커가 늘수록 순차 구간도 커지므로 이 값만으로는 아키텍처의 확장 한계를 판단할 수 없다.
-`bench_scaling_diagnostics`가 같은 워크로드의 병렬 구간만(`ParallelPhase`), asio 없이 연산만(`ComputeOnly`) 따로 잰다.
+`*_Stateful`은 메시지마다 asio::post를 하고, 세션 맵 준비·해제와 스레드 생성·join까지 잰다.
+Windows io_context는 IOCP라 post·실행마다 커널 호출과 핸들러 할당이 붙어, 이 값은 아키텍처보다 이벤트 루프 경로의 확장성을 보여 준다.
+v0.6.5 이전 측정과 비교할 때만 쓴다.
+
+아키텍처 확장성은 `*_Batched`로 본다. post 하나에 메시지 1,024개(CoreEngine drain 한도)를 담고, 준비를 마친 워커를 동시에 출발시켜 병렬 구간만 잰다.
+세션 상태는 캐시 라인에 맞춘다. 워커들이 같은 힙에서 동시에 맵을 만들면 서로 다른 워커의 노드가 캐시 라인을 나눠 쓸 수 있다(false sharing).
+`BM_PerCore_Batched64`는 묶음 크기 영향을 보는 참고값, `bench_scaling_diagnostics`는 메시지마다 post(`ParallelPhase`)와 asio 없는 연산만(`ComputeOnly`)이다.
+
+### 측정 잡음
+스케일링 벤치는 마지막 워커가 끝날 때까지를 잰다. 워커 하나만 느려져도 전체 값이 떨어진다.
+- **affinity OFF는 실행마다 다르다.** Windows가 워커 둘을 한 물리 코어의 두 논리 코어(SMT 형제)에 놓는 실행이 있고, 그러면 3워커부터 워커당 처리량이 절반이 된다(R9 9950X, 같은 날 실행 사이에서도 갈림). 확장성은 affinity ON 값으로 판단한다.
+- **affinity 적용 여부는 로그로 확인한다.** 실행 로그 첫머리에 `Affinity: ON (16 physical cores)`가 찍혀야 한다. PowerShell에서 `$x = if (...) { @('--affinity=on') } else { @() }`처럼 만든 인자는 문자열로 풀려 스플래팅(`@x`)이 깨지고, 플래그 없이 OFF로 돈다.
+
+`run_all_benchmarks.ps1`은 이 두 벤치를 5회 반복(`--benchmark_repetitions=5`)으로 돌리고, 보고서는 중앙값을 쓴다.
+순서 섞기(`--benchmark_enable_random_interleaving`)는 쓰지 않는다. 반복이 다 끝나야 결과를 찍어서, 출력 없이 2분이 지나면 프로세스를 죽이는 queue watchdog에 걸린다.
 
 ## 아키텍처 비교 벤치마크 설계 원칙
 
