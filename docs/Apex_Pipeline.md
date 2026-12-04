@@ -521,6 +521,7 @@ v0.5.0.0 (완료) ── Wave 1: Protocol concept + 어댑터 회복력
          [코어] NUMA 바인딩 + Core Affinity — 물리 코어 1:1 핀닝, P/E 분류, NUMA set_mempolicy, topology discovery (BACKLOG-40)
          [벤치마크] R9 9950X(균일 16코어) 실측 + i7-14700 하드웨어 비교 보고서 + Per-core 확장 한계 진단(bench_scaling_diagnostics) + 배치 워크로드(post당 1,024개·캐시 라인 정렬 세션, BACKLOG-269) + MSVC 14.44 고정(14.52 오컴파일, BACKLOG-266)
          [코어] SpscQueue/schedule_drain lost wakeup 수정 — 대기 등록 순서(seq_cst), 다중 대기자, 깨어난 뒤 재시도, drain 요청 카운터 (BACKLOG-267, BACKLOG-268)
+         [CI] 러너 이미지 변경 대응 — msvc-release MSVC 14.44·vcpkg 고정, linux-tsan ASLR 엔트로피 조정 (BACKLOG-270), README 대문 차트 9950X 배치 측정으로 교체
               └──→ v1.0.0.0 — 프레임워크 완성
                         └──→ v1.1+ — 게임 레퍼런스
 ```
