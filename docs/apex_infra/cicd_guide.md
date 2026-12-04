@@ -156,11 +156,24 @@ CI 이미지 태그는 파일로 추적 — 워크플로우가 자동 갱신:
 | asan | GCC | AddressSanitizer | use-after-free, buffer overflow, 메모리 누수 |
 | tsan | GCC | ThreadSanitizer | 데이터 레이스, 동시성 버그 |
 | ubsan | GCC | UndefinedBehaviorSanitizer | 정수 오버플로, 널 역참조, 정렬 위반 |
-| msvc-release | MSVC | Windows 크로스 컴파일 | 플랫폼 호환성 |
+| msvc-release | MSVC 14.44 | Windows 빌드 + 유닛 테스트 | 플랫폼 호환성 |
 
 모든 preset은 `-Werror` (`/WX` MSVC) — **경고가 곧 빌드 실패**.
 
 **설정 변경**: `CMakePresets.json`에서 preset 추가/수정. `ci.yml`의 `build.strategy.matrix`에 새 항목 추가.
+
+### 러너 환경 고정
+
+러너 이미지가 바뀌어도 같은 결과가 나오도록 잡 안에서 고정한다.
+
+| 잡 | 고정 내용 | 이유 |
+|----|-----------|------|
+| msvc-release | `ilammy/msvc-dev-cmd`에 `toolset: 14.44` + overlay triplet `cmake/vcpkg-triplets/msvc-14.44` | `windows-latest`(VS 2026) 기본 MSVC 14.52가 release에서 오컴파일 (BACKLOG-266). 의존성까지 14.44로 빌드 |
+| msvc-release | 러너의 `C:\vcpkg`를 `1542813f40`으로 체크아웃 + `VCPKG_FORCE_DOWNLOADED_BINARIES=1` | 이후 vcpkg가 쓰는 CMake 4.4+가 baseline의 benchmark 포트를 configure하지 못함 (BACKLOG-265). 러너 시스템 CMake(4.5) 대신 vcpkg가 고정한 4.3.3을 받는다 |
+| msvc-release | `msvc-dev-cmd` 뒤에 `VCPKG_ROOT=C:\vcpkg` 재지정 | vcvarsall이 `VCPKG_ROOT`를 VS 번들 vcpkg로 덮어씀 |
+| linux-tsan | 컨테이너 `--privileged` + `vm.mmap_rnd_bits=28` | ASLR 엔트로피가 28비트를 넘으면 TSAN 바이너리가 기동하지 못함 (BACKLOG-270) |
+
+vcpkg 바이너리 캐시 키에 툴셋(14.44)과 vcpkg 커밋을 넣었다. 둘 중 하나를 바꾸면 키도 같이 바뀐다.
 
 ### 아티팩트
 
@@ -499,6 +512,28 @@ vcpkg: error: ... HTTP 502
 
 **원인**: GitHub CDN 간헐적 장애.
 **해결**: `gh run rerun --failed`
+
+### linux-tsan — unexpected memory mapping
+
+```
+FATAL: ThreadSanitizer: unexpected memory mapping 0x704cc5c72000-0x704cc6100000
+```
+
+**원인**: 러너 커널의 `vm.mmap_rnd_bits`가 28보다 크면 GCC 14 libtsan이 예상하지 못한 주소에 라이브러리가 올라간다. 빌드 중 `gtest_discover_tests`도 테스트 바이너리를 실행하므로 Build 단계에서 실패한다.
+**해결**: `Lower ASLR entropy for TSAN` 단계가 28로 낮춘다. 컨테이너가 privileged가 아니면 `/proc/sys`에 쓸 수 없다.
+
+### msvc-release — benchmark 포트 configure 실패
+
+```
+CMake Error: The warning category "old-style-cast" is not known.
+```
+
+**원인**: builtin-baseline의 benchmark 1.9.4 포트가 CMake에 `-Werror=old-style-cast`를 넘기는데, CMake 4.4+는 모르는 경고 분류를 에러로 처리한다 (BACKLOG-265).
+**해결**: vcpkg 고정 커밋(`VCPKG_COMMIT`)과 `VCPKG_FORCE_DOWNLOADED_BINARIES`가 빠지지 않았는지 확인. 근본 해결은 baseline 갱신.
+
+### msvc-release — release 테스트에서 핸들러를 못 찾음
+
+`test_message_dispatcher` 등 6건이 release에서만 실패하면 MSVC 14.52 오컴파일이다 (BACKLOG-266). 로그의 `VCToolsVersion`이 14.44인지 확인한다.
 
 ### helm-validation Pod 기동 실패
 

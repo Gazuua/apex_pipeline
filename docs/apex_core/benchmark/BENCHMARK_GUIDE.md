@@ -17,19 +17,11 @@ R9 9950X 측정(2026-12) 때 정리한 절차. 핵심은 **기준 측정과 같�
    - 설치: `setup.exe modify --installPath "<BuildTools 경로>" --add Microsoft.VisualStudio.Component.VC.14.44.17.14.x86.x64 --passive` (관리자 권한)
 2. **vcpkg**: `VCPKG_ROOT`를 명시한다. vcvarsall이 VS 번들 vcpkg로 덮어쓰지만 `build-preflight.bat`이 원래 값을 복원한다
    - vcpkg가 CMake 4.4+를 쓰는 버전(2026-07 이후)이면 baseline의 benchmark 포트가 configure에서 실패한다 (BACKLOG-265). 우회: `git -C %VCPKG_ROOT% switch -c pin/cmake-4.3 1542813f40` 후 `bootstrap-vcpkg.bat`
-3. **툴셋 고정**: overlay triplet으로 의존성도 14.44로 빌드한다
-   ```cmake
-   # <overlay 디렉토리>/x64-windows.cmake
-   set(VCPKG_TARGET_ARCHITECTURE x64)
-   set(VCPKG_CRT_LINKAGE dynamic)
-   set(VCPKG_LIBRARY_LINKAGE dynamic)
-   set(VCPKG_PLATFORM_TOOLSET v143)
-   set(VCPKG_PLATFORM_TOOLSET_VERSION 14.44)
-   ```
-4. **환경 변수** (빌드·벤치마크 셸): `APEX_VCVARS_VER=14.44` (`build-preflight.bat`이 `vcvarsall -vcvars_ver`로 전달), `VCPKG_OVERLAY_TRIPLETS=<overlay 디렉토리>`
+3. **툴셋 고정**: 저장소의 overlay triplet `cmake/vcpkg-triplets/msvc-14.44`로 의존성도 14.44로 빌드한다. CI msvc-release도 같은 파일을 쓴다
+4. **환경 변수** (빌드·벤치마크 셸): `APEX_VCVARS_VER=14.44` (`build-preflight.bat`이 `vcvarsall -vcvars_ver`로 전달), `VCPKG_OVERLAY_TRIPLETS=<저장소>\cmake\vcpkg-triplets\msvc-14.44`
 5. **의존성 선설치**: 전체 재빌드는 포트 하나가 2분 넘게 출력 없이 돌 수 있어 `queue build` 워치독에 걸린다. 프로젝트 루트에서 직접 설치해 둔다
    ```powershell
-   & "$env:VCPKG_ROOT\vcpkg.exe" install --triplet x64-windows --x-install-root=vcpkg_installed --overlay-triplets=<overlay 디렉토리>
+   & "$env:VCPKG_ROOT\vcpkg.exe" install --triplet x64-windows --x-install-root=vcpkg_installed --overlay-triplets=cmake/vcpkg-triplets/msvc-14.44
    ```
 6. 툴셋을 바꿨으면 `build/Windows/release`를 지우고 다시 configure (CMake가 컴파일러 경로를 캐시한다)
 

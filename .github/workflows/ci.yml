@@ -138,13 +138,26 @@ jobs:
     name: ${{ matrix.name }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    container: ghcr.io/gazuua/apex-pipeline-ci:${{ needs.changes.outputs.ci_image_tag }}
+    container:
+      image: ghcr.io/gazuua/apex-pipeline-ci:${{ needs.changes.outputs.ci_image_tag }}
+      # TSAN은 호스트 커널 값(vm.mmap_rnd_bits)을 바꿔야 해서 privileged로 띄운다
+      options: ${{ matrix.preset == 'tsan' && '--privileged' || '' }}
 
     env:
       VCPKG_ROOT: /opt/vcpkg
 
     steps:
       - uses: actions/checkout@v4
+
+      # ASLR 엔트로피가 28비트를 넘으면 TSAN 바이너리가 "unexpected memory mapping"으로 바로 죽는다.
+      # 러너 이미지의 sysctl.conf 설정(28)에 기대지 않고 직접 낮춘다. 빌드 중 gtest 탐색도
+      # 테스트 바이너리를 실행하므로 Configure 전에 해야 한다 (BACKLOG-270)
+      - name: Lower ASLR entropy for TSAN
+        if: matrix.preset == 'tsan'
+        run: |
+          echo "vm.mmap_rnd_bits before: $(cat /proc/sys/vm/mmap_rnd_bits)"
+          echo 28 > /proc/sys/vm/mmap_rnd_bits
+          echo "vm.mmap_rnd_bits after: $(cat /proc/sys/vm/mmap_rnd_bits)"
 
       # ── sccache 캐시 복원 ──────────────────────────
       - name: Restore sccache cache
@@ -311,12 +324,33 @@ jobs:
 
     env:
       VCPKG_ROOT: C:\vcpkg
+      # vcpkg 1542813f40(2026-07-23)은 CMake 4.3.3을 받는다. 이후 커밋이 받는 CMake 4.4+는
+      # builtin-baseline의 benchmark 포트를 configure하지 못한다 (BACKLOG-265)
+      VCPKG_COMMIT: 1542813f4066c9d954979f39da6dc93ec98e880f
+      # 러너의 시스템 CMake(4.5) 대신 vcpkg가 고정한 도구를 받아 쓴다
+      VCPKG_FORCE_DOWNLOADED_BINARIES: '1'
+      # 의존성도 MSVC 14.44로 빌드 (BACKLOG-266)
+      VCPKG_OVERLAY_TRIPLETS: ${{ github.workspace }}\cmake\vcpkg-triplets\msvc-14.44
 
     steps:
       - uses: actions/checkout@v4
 
+      # VS 2026 기본 MSVC 14.52는 release(/O2)에서 코루틴 안 unordered_flat_map::find를
+      # 오컴파일한다 (BACKLOG-266). 러너 이미지에 같이 설치된 14.44(v143)를 쓴다
       - name: Setup MSVC dev environment
         uses: ilammy/msvc-dev-cmd@v1
+        with:
+          toolset: '14.44'
+
+      # msvc-dev-cmd가 VCPKG_ROOT를 VS 번들 vcpkg로 바꾼다. 러너의 C:\vcpkg를 고정 커밋으로 맞추고 되돌린다
+      - name: Pin vcpkg
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          git -C C:\vcpkg fetch --quiet origin $env:VCPKG_COMMIT
+          git -C C:\vcpkg checkout --quiet --force $env:VCPKG_COMMIT
+          C:\vcpkg\bootstrap-vcpkg.bat -disableMetrics
+          "VCPKG_ROOT=C:\vcpkg" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
 
       - name: Install sccache
         run: |
@@ -345,8 +379,8 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~\AppData\Local\vcpkg\archives
-          key: vcpkg-bin-msvc-${{ hashFiles('**/vcpkg.json') }}
-          restore-keys: vcpkg-bin-msvc-
+          key: vcpkg-bin-msvc-14.44-${{ env.VCPKG_COMMIT }}-${{ hashFiles('**/vcpkg.json') }}
+          restore-keys: vcpkg-bin-msvc-14.44-
 
       - name: Zero sccache stats
         run: sccache --zero-stats
