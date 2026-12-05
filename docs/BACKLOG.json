@@ -1,5 +1,5 @@
 {
-  "next_id": 276,
+  "next_id": 278,
   "items": [
     {
       "id": 261,
@@ -134,6 +134,19 @@
       "updated_at": "2026-12-05 08:46:37"
     },
     {
+      "id": 277,
+      "title": "ci.yml actions/cache의 save-always가 deprecated — 실패 시 캐시 저장이 의도대로 안 됨",
+      "severity": "MINOR",
+      "timeframe": "IN_VIEW",
+      "scope": "CI",
+      "type": "INFRA",
+      "description": "actionlint v1.7.12: ci.yml 175행(Linux build)과 379행(msvc-release)의 actions/cache@v4 save-always: true가 deprecated. 'save-always does not work as intended and will be removed'. 제거되면 워크플로가 깨질 수 있고, 지금도 실패한 빌드의 sccache가 저장된다는 보장이 없다. 조치: actions/cache/restore + actions/cache/save(if: always()) 두 단계로 분리.",
+      "position": 92,
+      "status": "OPEN",
+      "created_at": "2026-12-05 08:51:01",
+      "updated_at": "2026-12-05 08:51:01"
+    },
+    {
       "id": 41,
       "title": "mmap 직접 사용 (malloc 대체)",
       "severity": "MINOR",
@@ -250,6 +263,22 @@
       "status": "OPEN",
       "created_at": "2026-12-05 00:11:31",
       "updated_at": "2026-12-05 00:11:31"
+    },
+    {
+      "id": 276,
+      "title": "Helm 차트만 바뀐 커밋이 helm-validation을 타지 않음 + workflow_dispatch가 전부 스킵",
+      "severity": "MAJOR",
+      "timeframe": "NOW",
+      "scope": "CI,INFRA",
+      "type": "INFRA",
+      "description": "ci.yml changes 잡의 source 필터에 apex_infra/k8s/**가 없다. helm-validation·deploy는 build→bake-services 성공이 전제라, 차트만 바꾼 커밋은 main에서도 전부 스킵되고 CI는 success로 끝난다. BACKLOG-273 수정(bb31324)이 이렇게 검증 없이 통과했다. workflow_dispatch로 다시 돌려도 paths-filter가 기준을 main 자신으로 잡아 변경 없음으로 판정, 역시 전부 스킵된다. 외부 의존(레지스트리 이미지 삭제 등)이 깨졌을 때 main에서 재검증할 수단이 없다. 조치: source 필터에 apex_infra/k8s/** 추가, workflow_dispatch면 source·go를 true로.",
+      "related": "273",
+      "position": 24,
+      "status": "RESOLVED",
+      "resolution": "FIXED",
+      "resolved_at": "2026-12-05 09:09:07",
+      "created_at": "2026-12-05 08:50:20",
+      "updated_at": "2026-12-05 09:09:07"
     },
     {
       "id": 273,
