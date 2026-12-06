@@ -21,6 +21,15 @@ namespace apex::core
 class SpscQueueTest : public ::testing::Test
 {
   protected:
+    // 준비된 핸들러를 실행 중에 새로 post된 것까지 모두 돌린다. 대기·깨우기·취소는 전부 post된
+    // 핸들러라 타이머가 없다. run_for(10ms)는 핸들러마다 마감을 확인해, Valgrind처럼 느린 환경에서는
+    // 일부만 돌리고 돌아온다 (BACKLOG-278).
+    void run_ready()
+    {
+        io_ctx_.restart();
+        io_ctx_.poll();
+    }
+
     boost::asio::io_context io_ctx_{1};
 };
 
@@ -186,7 +195,7 @@ TEST_F(SpscQueueTest, AwaitEnqueue_SuspendsAndResumes)
         boost::asio::detached);
 
     // Start coroutine — should suspend on full queue
-    io_ctx_.run_for(std::chrono::milliseconds{10});
+    run_ready();
     EXPECT_FALSE(resumed);
 
     // Consumer drains one slot
@@ -194,8 +203,7 @@ TEST_F(SpscQueueTest, AwaitEnqueue_SuspendsAndResumes)
     q.notify_producer_if_waiting();
 
     // Resume the producer
-    io_ctx_.restart();
-    io_ctx_.run_for(std::chrono::milliseconds{10});
+    run_ready();
     EXPECT_TRUE(resumed);
 
     // Verify item 3 was enqueued after item 2
@@ -218,7 +226,7 @@ TEST_F(SpscQueueTest, AwaitEnqueue_ImmediateIfNotFull)
         },
         boost::asio::detached);
 
-    io_ctx_.run_for(std::chrono::milliseconds{10});
+    run_ready();
     EXPECT_TRUE(completed);
     EXPECT_EQ(*q.try_dequeue(), 42);
 }
@@ -241,7 +249,7 @@ TEST_F(SpscQueueTest, AwaitEnqueue_ReCheckPreventsLostWakeup)
         },
         boost::asio::detached);
 
-    io_ctx_.run_for(std::chrono::milliseconds{10});
+    run_ready();
     EXPECT_TRUE(completed); // Re-check should detect space without suspend
 }
 
@@ -266,12 +274,11 @@ TEST_F(SpscQueueTest, CancelWaitingProducer)
         },
         boost::asio::detached);
 
-    io_ctx_.run_for(std::chrono::milliseconds{10});
+    run_ready();
     EXPECT_FALSE(caught_abort); // suspended
 
     q.cancel_waiting_producer();
-    io_ctx_.restart();
-    io_ctx_.run_for(std::chrono::milliseconds{10});
+    run_ready();
     EXPECT_TRUE(caught_abort);
 }
 
@@ -299,7 +306,7 @@ TEST_F(SpscQueueTest, AwaitEnqueue_MultipleWaitersAllResume)
         },
         boost::asio::detached);
 
-    io_ctx_.run_for(std::chrono::milliseconds{10});
+    run_ready();
     EXPECT_FALSE(a_done);
     EXPECT_FALSE(b_done);
 
@@ -307,8 +314,7 @@ TEST_F(SpscQueueTest, AwaitEnqueue_MultipleWaitersAllResume)
     EXPECT_EQ(q.try_dequeue(), std::optional<int>{2});
     q.notify_producer_if_waiting();
 
-    io_ctx_.restart();
-    io_ctx_.run_for(std::chrono::milliseconds{10});
+    run_ready();
     EXPECT_TRUE(a_done);
     EXPECT_TRUE(b_done);
 
@@ -332,21 +338,19 @@ TEST_F(SpscQueueTest, AwaitEnqueue_RetriesWhenSlotTakenBeforeResume)
             done = true;
         },
         boost::asio::detached);
-    io_ctx_.run_for(std::chrono::milliseconds{10});
+    run_ready();
     ASSERT_FALSE(done);
 
     EXPECT_EQ(q.try_dequeue(), std::optional<int>{1});
     q.notify_producer_if_waiting();
     EXPECT_TRUE(q.try_enqueue(99)); // 대기자보다 먼저 빈 슬롯을 차지
 
-    io_ctx_.restart();
-    io_ctx_.run_for(std::chrono::milliseconds{10});
+    run_ready();
     EXPECT_FALSE(done); // 여전히 full — 다시 대기
 
     EXPECT_EQ(q.try_dequeue(), std::optional<int>{99});
     q.notify_producer_if_waiting();
-    io_ctx_.restart();
-    io_ctx_.run_for(std::chrono::milliseconds{10});
+    run_ready();
     EXPECT_TRUE(done);
     EXPECT_EQ(q.try_dequeue(), std::optional<int>{2});
 }
@@ -370,12 +374,11 @@ TEST_F(SpscQueueTest, CancelWaitingProducer_AbortsAllWaiters)
     };
     boost::asio::co_spawn(io_ctx_, waiter(2), boost::asio::detached);
     boost::asio::co_spawn(io_ctx_, waiter(3), boost::asio::detached);
-    io_ctx_.run_for(std::chrono::milliseconds{10});
+    run_ready();
     EXPECT_EQ(aborted, 0);
 
     q.cancel_waiting_producer();
-    io_ctx_.restart();
-    io_ctx_.run_for(std::chrono::milliseconds{10});
+    run_ready();
     EXPECT_EQ(aborted, 2);
 }
 
