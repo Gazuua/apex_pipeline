@@ -1,5 +1,5 @@
 {
-  "next_id": 278,
+  "next_id": 279,
   "items": [
     {
       "id": 261,
@@ -263,6 +263,22 @@
       "status": "OPEN",
       "created_at": "2026-12-05 00:11:31",
       "updated_at": "2026-12-05 00:11:31"
+    },
+    {
+      "id": 278,
+      "title": "Nightly Valgrind 실패 — test_spsc_queue 대기·취소 테스트가 run_for(10ms) 시간 가정에 의존",
+      "severity": "MAJOR",
+      "timeframe": "NOW",
+      "scope": "CORE,CI",
+      "type": "TEST",
+      "description": "Nightly Valgrind(run 47585008443, cd14fa8) valgrind-unit에서 SpscQueueTest.CancelWaitingProducer_AbortsAllWaiters가 aborted 1 != 2로 실패. 같은 커밋의 이전 두 실행은 통과(간헐). 단일 스레드 테스트가 io_ctx_.run_for(10ms)로 '핸들러가 다 돌았다'고 가정하는데, run_for는 핸들러마다 마감을 확인해 Valgrind에서 첫 핸들러가 10ms를 넘기면 나머지(두 번째 대기자 등록 또는 두 번째 abort 핸들러)를 남긴 채 돌아온다. SpscQueue의 대기·깨우기·취소는 모두 post된 핸들러라 타이머가 없으므로 시간 대신 restart()+poll()로 준비된 핸들러를 모두 실행하면 결정적이다. 같은 파일의 다른 대기 테스트 6개도 같은 패턴.",
+      "related": "267,268",
+      "position": 25,
+      "status": "RESOLVED",
+      "resolution": "FIXED",
+      "resolved_at": "2026-12-06 19:05:35",
+      "created_at": "2026-12-06 18:48:35",
+      "updated_at": "2026-12-06 19:05:35"
     },
     {
       "id": 276,
